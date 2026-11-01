@@ -22,7 +22,8 @@ export const FiscalYearSummaryService = {
   },
 
   /**
-   * A transaction write touches only the FYs of its dates (old and new). A rule write can
+   * A transaction write touches only the FYs of its dates (old and new, plus the occurrence
+   * month of a rule occurrence whose claim it adds or removes). A rule write can
    * shift occurrences in any FY, so every stored document is refreshed, plus the current FY.
    */
   async handle(event: DomainEvent): Promise<void> {

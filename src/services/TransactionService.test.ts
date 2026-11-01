@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Transaction } from '../models/Transaction';
+import { transactionRepository } from '../repositories';
 import { setUpTestDatabase } from '../test/dbTestUtils';
 import { RuleService, type CreateRuleInput } from './RuleService';
 import { TransactionService } from './TransactionService';
@@ -84,6 +86,7 @@ describe('TransactionService', () => {
         statusKind: 'actual',
         ruleId: created.id,
         ruleGroupId: created.ruleGroupId,
+        occurrenceMonthKey: '2026-10',
       });
 
       const month = await TransactionService.getForMonth(2026, 10);
@@ -152,6 +155,7 @@ describe('TransactionService', () => {
         actualAmount: 25000,
         ruleId: rule.id,
         ruleGroupId: rule.ruleGroupId,
+        occurrenceMonthKey: '2026-10',
       });
       expect(tx.plannedAmount).toBe(24000);
       expect(tx.actualAmount).toBe(25000);
@@ -192,7 +196,7 @@ describe('TransactionService', () => {
       await TransactionService.create({
         title: virtual.title, type: virtual.type, subCategoryId: virtual.subCategoryId, date: virtual.date,
         plannedAmount: virtual.plannedAmount, statusKind: 'actual', instrumentId: 'amex',
-        ruleId: virtual.ruleId, ruleGroupId: virtual.ruleGroupId,
+        ruleId: virtual.ruleId, ruleGroupId: virtual.ruleGroupId, occurrenceMonthKey: virtual.occurrenceMonthKey,
       });
       const [completed] = await TransactionService.getForMonth(2026, 10);
       expect(completed.instrumentId).toBe('amex');
@@ -210,5 +214,72 @@ describe('TransactionService', () => {
       expect(month).toHaveLength(1);
       expect(month[0].subCategoryId).toBe(rentId);
     });
+  });
+});
+
+describe('rule occurrences are claimed by identity, wherever the completed row is dated', () => {
+  /** Completes a virtual occurrence the way the sheet does, optionally changing its date. */
+  function complete(occurrence: Transaction, date = occurrence.date) {
+    return TransactionService.create({
+      title: occurrence.title, type: occurrence.type, subCategoryId: occurrence.subCategoryId, date,
+      plannedAmount: occurrence.plannedAmount, statusKind: 'actual',
+      ruleId: occurrence.ruleId, ruleGroupId: occurrence.ruleGroupId, occurrenceMonthKey: occurrence.occurrenceMonthKey,
+    });
+  }
+
+  async function october() {
+    await RuleService.create(rent);
+    const [occurrence] = await TransactionService.getForMonth(2026, 10);
+    return occurrence;
+  }
+
+  const isVirtual = (tx: Transaction) => tx.id.startsWith('virtual:');
+
+  it("a completed occurrence moved into November leaves October empty and November's own occurrence in place", async () => {
+    const done = await complete(await october());
+    await TransactionService.update(done.id, { date: '2026-11-02' });
+
+    expect(await TransactionService.getForMonth(2026, 10)).toEqual([]);
+    const november = await TransactionService.getForMonth(2026, 11);
+    expect(november.map((tx) => [tx.date, isVirtual(tx)])).toEqual([['2026-11-02', false], ['2026-11-05', true]]);
+  });
+
+  it('completing with a changed date in the same save records the month it came from', async () => {
+    const done = await complete(await october(), '2026-11-02');
+    expect(done.occurrenceMonthKey).toBe('2026-10');
+    expect(await TransactionService.getForMonth(2026, 10)).toEqual([]);
+    expect(await TransactionService.getForMonth(2026, 11)).toHaveLength(2);
+  });
+
+  it("undoing a moved occurrence keeps October's claim and November's own occurrence", async () => {
+    const done = await complete(await october(), '2026-11-02');
+    await TransactionService.update(done.id, { statusKind: 'planned' });
+    expect(await TransactionService.getForMonth(2026, 10)).toEqual([]);
+    expect((await TransactionService.getForMonth(2026, 11)).map(isVirtual)).toEqual([false, true]);
+  });
+
+  it("deleting a moved occurrence brings back October's planned occurrence", async () => {
+    const done = await complete(await october(), '2026-11-02');
+    await TransactionService.delete(done.id);
+    const [back] = await TransactionService.getForMonth(2026, 10);
+    expect(isVirtual(back)).toBe(true);
+    expect(back.date).toBe('2026-10-05');
+  });
+
+  it("the moved occurrence and November's own, both completed, leave no virtual in November", async () => {
+    await complete(await october(), '2026-11-02');
+    const [, novemberOwn] = await TransactionService.getForMonth(2026, 11);
+    await complete(novemberOwn);
+    const november = await TransactionService.getForMonth(2026, 11);
+    expect(november).toHaveLength(2);
+    expect(november.some(isVirtual)).toBe(false);
+  });
+
+  it('rejects a rule-linked transaction without its occurrence month, saving nothing', async () => {
+    const occurrence = await october();
+    await expect(
+      TransactionService.create({ ...occurrence, statusKind: 'actual', occurrenceMonthKey: undefined }),
+    ).rejects.toThrow();
+    expect(await transactionRepository.getByRuleGroupId(occurrence.ruleGroupId!)).toEqual([]);
   });
 });

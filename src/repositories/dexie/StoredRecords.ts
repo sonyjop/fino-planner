@@ -14,6 +14,7 @@ export interface StoredTransactionRecord {
   statusKind: TransactionStatusKind;
   ruleId?: string;
   ruleGroupId?: string;
+  occurrenceMonthKey?: string;
   updatedAt: string;
   cipherPayload: string; // base64 AES-GCM ciphertext
   iv: string; // base64, unique per record

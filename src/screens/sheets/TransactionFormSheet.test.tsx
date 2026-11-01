@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import SheetHost from '../../app/SheetHost';
 import TransactionRow from '../Cashflow/TransactionRow';
+import { transactionRepository } from '../../repositories';
 import { MetadataService } from '../../services/MetadataService';
+import { RuleService } from '../../services/RuleService';
 import { TransactionService } from '../../services/TransactionService';
 import { useMetadataStore } from '../../stores/metadataStore';
 import { useTransactionStore } from '../../stores/transactionStore';
@@ -70,6 +72,27 @@ describe('TransactionFormSheet amounts', () => {
     await userEvent.click(toggle(sheet, 'Completed'));
     expect(within(sheet).getByPlaceholderText('Enter planned amount')).toHaveValue(24000);
     expect(within(sheet).getByPlaceholderText('Enter actual amount')).toHaveValue(24000);
+  });
+
+  it('completing a rule occurrence with a changed date records the month it came from', async () => {
+    const housing = (await MetadataService.list()).find((g) => g.name === 'Housing')!;
+    const rule = await RuleService.create({
+      name: 'Rent', type: 'expense', subCategoryId: housing.items[0].id, amount: 24000,
+      repeats: 'monthly', dayOfMonth: 5, startDate: '2026-09-01',
+    });
+    await useTransactionStore.getState().loadMonth(2026, 10);
+    const [occurrence] = useTransactionStore.getState().transactions;
+    useUiStore.setState({ activeSheet: { type: 'transaction', mode: 'edit', targetId: occurrence.id } });
+
+    render(<SheetHost />);
+    const sheet = await screen.findByRole('dialog', { name: 'Rent' });
+    await userEvent.click(toggle(sheet, 'Completed'));
+    fireEvent.change(within(sheet).getByLabelText('Due Date'), { target: { value: '2026-11-02' } });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Mark completed' }));
+
+    await waitFor(async () => expect(await transactionRepository.getByRuleGroupId(rule.ruleGroupId)).toHaveLength(1));
+    const [stored] = await transactionRepository.getByRuleGroupId(rule.ruleGroupId);
+    expect(stored).toMatchObject({ monthKey: '2026-11', occurrenceMonthKey: '2026-10' });
   });
 });
 

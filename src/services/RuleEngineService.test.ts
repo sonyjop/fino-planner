@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { RecurringRule } from '../models/RecurringRule';
+import type { Transaction } from '../models/Transaction';
 import { transactionRepository } from '../repositories';
 import { setUpTestDatabase } from '../test/dbTestUtils';
-import { computeVirtualPlannedTransactions, RuleEngineService } from './RuleEngineService';
+import { computeVirtualPlannedTransactions, mergeStoredWithVirtual, RuleEngineService } from './RuleEngineService';
 import { RuleService, type CreateRuleInput } from './RuleService';
 
 setUpTestDatabase();
@@ -119,6 +120,29 @@ describe('computeVirtualPlannedTransactions (pure — no persistence at all)', (
   });
 });
 
+describe('mergeStoredWithVirtual (pure — claims by occurrence identity)', () => {
+  const march = computeVirtualPlannedTransactions([rule()], 2026, 3);
+  const april = computeVirtualPlannedTransactions([rule()], 2026, 4);
+
+  function completed(occurrence: Transaction, date: string): Transaction {
+    return { ...occurrence, id: `tx-${date}`, statusKind: 'actual', date, monthKey: date.slice(0, 7) };
+  }
+
+  it('a completed occurrence moved into April claims March, not April', () => {
+    const moved = completed(march[0], '2026-04-02');
+    expect(moved.occurrenceMonthKey).toBe('2026-03');
+
+    expect(mergeStoredWithVirtual([], march, [moved])).toEqual([]);
+    expect(mergeStoredWithVirtual([moved], april, [])).toEqual([moved, april[0]]);
+  });
+
+  it("the moved row and April's own completed occurrence leave no virtual in April", () => {
+    const moved = completed(march[0], '2026-04-02');
+    const own = completed(april[0], '2026-04-05');
+    expect(mergeStoredWithVirtual([moved, own], april, [own])).toEqual([moved, own]);
+  });
+});
+
 const rent: CreateRuleInput = {
   name: 'Rent',
   type: 'expense',
@@ -148,6 +172,7 @@ describe('RuleEngineService.getExecutionInfo', () => {
       statusKind: 'actual',
       ruleId: created.id,
       ruleGroupId: created.ruleGroupId,
+      occurrenceMonthKey: '2026-10',
       monthKey: '2026-10',
       year: 2026,
       createdAt: new Date().toISOString(),

@@ -87,18 +87,24 @@ export const BalanceService = {
     return summarizeTransactions(transactions);
   },
 
-  /** Reads the FY's stored rows and rules once, recomputes each month's virtual occurrences, aggregates. */
+  /**
+   * Reads the FY's stored rows, its occurrence claims and the rules once, recomputes each
+   * month's virtual occurrences, aggregates. Claims are by identity, so one list serves every month.
+   */
   async buildAnnualSummary(fyStartYear: number): Promise<FiscalYearSummary> {
     const months = fiscalYearMonths(fyStartYear);
-    const [rules, stored] = await Promise.all([
+    const [first, last] = [months[0].monthKey, months[11].monthKey];
+    const [rules, stored, claimants] = await Promise.all([
       ruleRepository.getAll(),
-      transactionRepository.getByMonthRange(months[0].monthKey, months[11].monthKey),
+      transactionRepository.getByMonthRange(first, last),
+      transactionRepository.getByOccurrenceMonthRange(first, last),
     ]);
 
     const merged = months.flatMap(({ year, month, monthKey }) =>
       mergeStoredWithVirtual(
         stored.filter((tx) => tx.monthKey === monthKey),
         computeVirtualPlannedTransactions(rules, year, month),
+        claimants,
       ),
     );
     return summarizeFiscalYear(merged, fyStartYear);

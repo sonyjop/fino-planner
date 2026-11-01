@@ -22,6 +22,12 @@ export interface Transaction {
   ruleId?: string;
   /** Full rule LINEAGE — survives rule edits/versioning. */
   ruleGroupId?: string;
+  /**
+   * The month the rule scheduled this occurrence for. Set exactly when ruleGroupId is, and
+   * never changed afterwards — with ruleGroupId it identifies the occurrence even once the
+   * date is edited into another month (architecture.md §2.5).
+   */
+  occurrenceMonthKey?: MonthKey;
   monthKey: MonthKey;
   year: number;
   createdAt: ISODateString;

@@ -56,6 +56,11 @@ class FinoPlannerDB extends Dexie {
       transactions: 'id, monthKey, year, ruleId, ruleGroupId, subCategoryId, statusKind, updatedAt',
       rules: 'id, ruleGroupId, status, subCategoryId, effectiveFrom, updatedAt',
     });
+    // Rule occurrences are claimed by identity (lineage + scheduled month), wherever the
+    // completed row's date now sits (architecture.md §2.5). Index addition only.
+    this.version(4).stores({
+      transactions: 'id, monthKey, year, ruleId, ruleGroupId, occurrenceMonthKey, subCategoryId, statusKind, updatedAt',
+    });
   }
 }
 

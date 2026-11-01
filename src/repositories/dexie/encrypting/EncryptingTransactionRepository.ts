@@ -38,6 +38,11 @@ export class EncryptingTransactionRepository implements TransactionRepository {
     return Promise.all(records.map((r) => this.toDomain(r)));
   }
 
+  async getByOccurrenceMonthRange(fromMonthKey: string, toMonthKey: string): Promise<Transaction[]> {
+    const records = await this.raw.getByOccurrenceMonthRange(fromMonthKey, toMonthKey);
+    return Promise.all(records.map((r) => this.toDomain(r)));
+  }
+
   async getById(id: string): Promise<Transaction | undefined> {
     const record = await this.raw.getById(id);
     return record ? this.toDomain(record) : undefined;
@@ -81,6 +86,7 @@ export class EncryptingTransactionRepository implements TransactionRepository {
       statusKind: tx.statusKind,
       ruleId: tx.ruleId,
       ruleGroupId: tx.ruleGroupId,
+      occurrenceMonthKey: tx.occurrenceMonthKey,
       updatedAt: tx.updatedAt,
       cipherPayload,
       iv,
@@ -97,6 +103,7 @@ export class EncryptingTransactionRepository implements TransactionRepository {
       statusKind: record.statusKind,
       ruleId: record.ruleId,
       ruleGroupId: record.ruleGroupId,
+      occurrenceMonthKey: record.occurrenceMonthKey,
       updatedAt: record.updatedAt,
       ...fields,
     };

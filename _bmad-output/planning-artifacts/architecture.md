@@ -108,6 +108,7 @@ interface Transaction {
   notes?: string;
   ruleId?: string;               // exact rule VERSION that spawned this
   ruleGroupId?: string;          // full rule LINEAGE — survives rule edits (see 2.4)
+  occurrenceMonthKey?: string;   // 'YYYY-MM' the rule scheduled this occurrence for; set exactly when ruleGroupId is, never changed, indexed (see 2.5)
   monthKey: string;              // 'YYYY-MM', indexed
   year: number;                   // indexed
   createdAt: string;
@@ -172,11 +173,11 @@ Per rule group, for a target month:
 
 1. Find the version whose window covers the month: `effectiveFrom <= monthStart`, `(!effectiveTo || effectiveTo > monthStart)`, **and** `(!endDate || endDate >= monthStart)`. If none does, this group contributes nothing.
 2. If that version's `status` is `paused` or `cancelled`, contribute nothing — regardless of its window. `active`, `deprecated`, and `expired` all may contribute; `deprecated` naturally only wins the month-1 check for gap months before a newer version's `effectiveFrom`, and `expired` is already bounded by its own `endDate` in step 1, so neither needs a separate carve-out.
-3. Otherwise compute the occurrence date and emit a virtual `Transaction`: `statusKind: 'planned'`, `id: `virtual:${ruleId}:${monthKey}`` (synthetic — recognizable, deterministic, never written to Dexie), `ruleId`/`ruleGroupId` set for traceability.
+3. Otherwise compute the occurrence date and emit a virtual `Transaction`: `statusKind: 'planned'`, `id: `virtual:${ruleId}:${monthKey}`` (synthetic — recognizable, deterministic, never written to Dexie), `ruleId`/`ruleGroupId` set for traceability, `occurrenceMonthKey` = the month itself.
 
-`TransactionService.getForMonth(year, month)` merges this with whatever's genuinely stored for the month (adhoc planned entries, and anything completed): a virtual occurrence is suppressed wherever a real row already exists for that `ruleGroupId` this month (i.e. it's already been completed).
+`TransactionService.getForMonth(year, month)` merges this with whatever's genuinely stored for the month (adhoc planned entries, and anything completed). A virtual occurrence is suppressed when a stored row claims its **identity**, `ruleGroupId` + `occurrenceMonthKey`, wherever that row's date now sits. Claimants are found by the `occurrenceMonthKey` index, not the `monthKey` one. A completed occurrence whose date is edited into another month therefore still claims its origin month, and the month it moved into keeps its own occurrence. The row itself is bucketed by its date, so its planned and actual amounts move with it. `BalanceService.buildAnnualSummary` uses the same merge with the FY's claimants.
 
-**Completing** a virtual occurrence is the *only* way it ever becomes a real row: `TransactionService.create()` is called with its `ruleId`/`ruleGroupId` carried over and `statusKind: 'actual'`. Editing a virtual occurrence without completing it isn't supported (rule-usecase.xt) — change the rule itself for future occurrences, or complete this one.
+**Completing** a virtual occurrence is the *only* way it ever becomes a real row: `TransactionService.create()` is called with its `ruleId`/`ruleGroupId`/`occurrenceMonthKey` carried over and `statusKind: 'actual'`. `create` rejects a `ruleGroupId` without `occurrenceMonthKey`, and `update` can't change any of the three. A write that adds or removes a claim (create, delete) also refreshes the FY summary of the occurrence month. Editing a virtual occurrence without completing it isn't supported (rule-usecase.xt) — change the rule itself for future occurrences, or complete this one.
 
 This design is what makes a chain-break trivial: the old (now `cancelled`) lineage contributes nothing from the moment it's cancelled, in *any* month, so there's no double-computation risk with the new lineage — no migration, no predecessor-chain lookup, no concurrency guard needed anywhere in this path, because nothing is ever written for a still-planned occurrence in the first place. A `Transaction` only ever exists in Dexie once it's real: an adhoc entry, or something completed.
 
@@ -314,7 +315,7 @@ interface TransactionRepository {
 
 ## 6. Persistence
 
-### 6.1 Dexie schema (v1 → v3)
+### 6.1 Dexie schema (v1 → v4)
 
 ```ts
 db.version(1).stores({
@@ -335,6 +336,11 @@ db.version(2).stores({
 db.version(3).stores({
   transactions: 'id, monthKey, year, ruleId, ruleGroupId, subCategoryId, statusKind, updatedAt',
   rules: 'id, ruleGroupId, status, subCategoryId, effectiveFrom, updatedAt',
+});
+
+// v4 — rule occurrences are claimed by identity (§2.5). Index addition only.
+db.version(4).stores({
+  transactions: 'id, monthKey, year, ruleId, ruleGroupId, occurrenceMonthKey, subCategoryId, statusKind, updatedAt',
 });
 ```
 
@@ -370,7 +376,7 @@ Behaviour is specified in `features/annual-summary.feature`.
 **Data layer — persisted, event-driven summary document**: the screen reads one `FiscalYearSummary` document per FY from `fySummaries` (encrypted like transactions, §8.1). The document holds 12 months × {income, expense} × {planned, committed}, plus per-type totals keyed by `subCategoryId`. Rolling sub-categories up to their category, and resolving names, icons and colours, happens at render. A leaf never changes parent, so this roll-up is stable, Master Data edits show without a recompute, and unknown ids roll into "Uncategorised".
 
 - `TransactionService`/`RuleService` emit a domain event (`services/domainEvents.ts`) after every successful write. The emit is **awaited**, so a write resolves only once the summary is current.
-- `FiscalYearSummaryService` handles those events. A transaction write recomputes the FY of the old and new date. A rule write (create/revise/status/delete) recomputes every stored FY plus the current FY, because a rule can shift occurrences in any year. The `list()` expiry stamp emits nothing, since it changes no occurrence.
+- `FiscalYearSummaryService` handles those events. A transaction write recomputes the FY of the old and new date, plus the FY of a rule occurrence's month when the write adds or removes its claim (create/delete, §2.5). A rule write (create/revise/status/delete) recomputes every stored FY plus the current FY, because a rule can shift occurrences in any year. The `list()` expiry stamp emits nothing, since it changes no occurrence.
 - Recompute = `BalanceService.buildAnnualSummary(fy)`: one rule read, one `getByMonthRange` over the FY, 12 × `computeVirtualPlannedTransactions` merged with stored rows (`mergeStoredWithVirtual`, shared with Cashflow), then the pure `summarizeFiscalYear`.
 - A missing document is built on first read. Documents are derived data and never enter `syncOutbox`; each device rebuilds its own. Prior-FY data comes from local storage only in v1 (the Firestore fetch in §6.3 is future work).
 
@@ -386,7 +392,7 @@ Dexie/IndexedDB can't query ciphertext, so encryption is **field-level**, not wh
 
 | Entity | Encrypted (`cipherPayload`) | Clear (stays indexed) |
 |---|---|---|
-| `Transaction` | `title`, `plannedAmount`, `actualAmount`, `notes`, `instrumentId` | `id`, `monthKey`, `year`, `subCategoryId`, `statusKind`, `ruleId`, `ruleGroupId`, `updatedAt` |
+| `Transaction` | `title`, `plannedAmount`, `actualAmount`, `notes`, `instrumentId` | `id`, `monthKey`, `year`, `subCategoryId`, `statusKind`, `ruleId`, `ruleGroupId`, `occurrenceMonthKey`, `updatedAt` |
 | `RecurringRule` | `name`, `amount`, `description`, `instrumentId` | `id`, `ruleGroupId`, `version`, `subCategoryId`, `status`, `effectiveFrom`, `updatedAt` |
 | `MetadataGroup`/`MetadataItem` | — none | everything — labels only. Instruments hold a nickname + last 4 digits, never a full card/account number (§2.2) |
 

@@ -61,6 +61,7 @@ describe('FiscalYearSummaryService', () => {
       actualAmount: 1200,
       ruleId: rule.id,
       ruleGroupId: rule.ruleGroupId,
+      occurrenceMonthKey: '2030-08',
     });
     const summary = await FiscalYearSummaryService.get(FY);
     expect(month(summary, '2030-08').expense).toEqual({ planned: 1000, committed: 1200 });
@@ -147,5 +148,22 @@ describe('FiscalYearSummaryService', () => {
       summary.months.filter((m) => m.expense.planned > 0).map((m) => [m.monthKey, m.expense.planned]),
     );
     expect(nonZero).toEqual({ '2030-04': 3000, '2030-07': 3000, '2030-10': 3000, '2031-01': 15000 });
+  });
+
+  it('an occurrence completed into the next FY counts there, and both documents are fresh when the save resolves', async () => {
+    const rule = await RuleService.create(monthly);
+    await FiscalYearSummaryService.get(FY);
+    await FiscalYearSummaryService.get(FY + 1);
+    const march = { ...adhoc, subCategoryId: 'housing', plannedAmount: 1000, ruleId: rule.id, ruleGroupId: rule.ruleGroupId };
+
+    const done = await TransactionService.create({
+      ...march, date: '2031-04-02', statusKind: 'actual', actualAmount: 900, occurrenceMonthKey: '2031-03',
+    });
+    expect(month((await fiscalYearSummaryRepository.get(FY))!, '2031-03').expense).toEqual({ planned: 0, committed: 0 });
+    expect(month((await fiscalYearSummaryRepository.get(FY + 1))!, '2031-04').expense).toEqual({ planned: 2000, committed: 900 });
+
+    await TransactionService.delete(done.id);
+    expect(month((await fiscalYearSummaryRepository.get(FY))!, '2031-03').expense).toEqual({ planned: 1000, committed: 0 });
+    expect(month((await fiscalYearSummaryRepository.get(FY + 1))!, '2031-04').expense).toEqual({ planned: 1000, committed: 0 });
   });
 });

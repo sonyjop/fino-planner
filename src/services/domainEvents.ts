@@ -7,7 +7,10 @@
  * duplicate retry. The derived data catches up on the next write that touches it.
  */
 export type DomainEvent =
-  /** Every date touched by the write — for an edit, both the old and the new date. */
+  /**
+   * Every date touched by the write — for an edit, both the old and the new date. A create or
+   * delete of a rule occurrence also includes its occurrence month, whose claim it adds or removes.
+   */
   | { type: 'transactionsChanged'; dates: string[] }
   | { type: 'rulesChanged' };
 

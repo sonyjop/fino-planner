@@ -126,7 +126,12 @@ export default function TransactionFormSheet() {
     try {
       if (isVirtual) {
         // No real row exists yet — completing it creates one for the first time.
-        await create({ ...input, ruleId: existing!.ruleId, ruleGroupId: existing!.ruleGroupId });
+        await create({
+          ...input,
+          ruleId: existing!.ruleId,
+          ruleGroupId: existing!.ruleGroupId,
+          occurrenceMonthKey: existing!.occurrenceMonthKey,
+        });
       } else if (existing) {
         await update(existing.id, input);
       } else {

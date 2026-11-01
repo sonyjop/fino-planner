@@ -102,6 +102,7 @@ export function computeVirtualPlannedTransactions(
       statusKind: 'planned',
       ruleId: version.id,
       ruleGroupId: version.ruleGroupId,
+      occurrenceMonthKey: monthKey,
       monthKey,
       year,
       createdAt: now,
@@ -112,15 +113,26 @@ export function computeVirtualPlannedTransactions(
   return results;
 }
 
+function occurrenceIdentity(tx: Transaction): string {
+  return `${tx.ruleGroupId}:${tx.occurrenceMonthKey}`;
+}
+
 /**
  * Pure — merges what's genuinely stored for a month (adhoc planned entries, and anything
  * completed) with that month's computed virtual occurrences, dropping a virtual one wherever
- * a real row already exists for its rule lineage (i.e. it's already been completed). Shared
- * by the Cashflow month view and the FY summary so a completed occurrence counts exactly once.
+ * a stored row claims the same occurrence (lineage + scheduled month). `claimants` are the
+ * stored rows whose occurrence month is in range, wherever their date now sits — so a
+ * completed occurrence moved into another month still claims its origin month, and never
+ * the month it moved into. Shared by the Cashflow month view and the FY summary so a
+ * completed occurrence counts exactly once.
  */
-export function mergeStoredWithVirtual(stored: Transaction[], virtual: Transaction[]): Transaction[] {
-  const storedRuleGroupIds = new Set(stored.filter((tx) => tx.ruleGroupId).map((tx) => tx.ruleGroupId));
-  const unclaimed = virtual.filter((tx) => !storedRuleGroupIds.has(tx.ruleGroupId));
+export function mergeStoredWithVirtual(
+  stored: Transaction[],
+  virtual: Transaction[],
+  claimants: Transaction[],
+): Transaction[] {
+  const claimed = new Set(claimants.filter((tx) => tx.ruleGroupId).map(occurrenceIdentity));
+  const unclaimed = virtual.filter((tx) => !claimed.has(occurrenceIdentity(tx)));
   return [...stored, ...unclaimed];
 }
 

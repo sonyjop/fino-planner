@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import type { Transaction } from '../models/Transaction';
-import { TransactionService, type CreateTransactionInput } from '../services/TransactionService';
+import {
+  TransactionService,
+  type CreateTransactionInput,
+  type UpdateTransactionInput,
+} from '../services/TransactionService';
 
 interface TransactionState {
   year: number;
@@ -9,7 +13,7 @@ interface TransactionState {
   loading: boolean;
   loadMonth: (year: number, month: number) => Promise<void>;
   create: (input: CreateTransactionInput) => Promise<void>;
-  update: (id: string, changes: Partial<CreateTransactionInput>) => Promise<void>;
+  update: (id: string, changes: UpdateTransactionInput) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
 
