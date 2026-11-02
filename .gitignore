@@ -15,3 +15,9 @@ _bmad/*
 .claude
 log_utils.py
 personal-finance-planner.pdf
+
+# Playwright e2e output
+e2e/.features-gen/
+e2e/dist/
+e2e/report/
+e2e/test-results/

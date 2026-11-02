@@ -1,0 +1,229 @@
+import { expect } from '@playwright/test';
+import { Given, Step, Then, When, isoDate, quoted } from '../support/app';
+
+const TAB_HEADINGS: Record<string, string> = {
+  Cashflow: 'Cashflow',
+  Rules: 'Recurring Rules',
+  'Master Data': 'Master Data',
+  Summary: 'Annual Summary',
+};
+
+// --- Launch, clock and lock ---------------------------------------------------
+
+Given(/^today is (\d{1,2} \w+ \d{4})$/, async ({ app }, date: string) => {
+  await app.setToday(date);
+});
+
+Given(/^no passphrase has been set on this device$/, async () => {
+  // Every scenario starts on a fresh browser profile.
+});
+
+Given(/^a passphrase "([^"]*)" has been set on this device$/, async ({ app, page }, passphrase: string) => {
+  await app.open();
+  await app.setUpPassphrase(passphrase);
+  await page.reload();
+});
+
+Step(/^I open the app$/, async ({ app }) => {
+  await app.open();
+});
+
+Given(/^I have unlocked the app$/, async ({ app }) => {
+  await app.unlock();
+});
+
+Given(/^I have unlocked the app with "([^"]*)"$/, async ({ app }, passphrase: string) => {
+  app.passphrase = passphrase;
+  await app.unlock();
+});
+
+Then(/^the app is still locked$/, async ({ app, page }) => {
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(app.heading('Cashflow')).toHaveCount(0);
+});
+
+When(/^I reload the page$/, async ({ page }) => {
+  await page.reload();
+});
+
+When(/^I reload the page and unlock the app$/, async ({ app, page }) => {
+  await page.reload();
+  await app.unlockWith();
+});
+
+// --- Screens and tabs ---------------------------------------------------------
+
+Then(/^I see the "([^"]*)" screen$/, async ({ app }, name: string) => {
+  await app.expectScreen(name);
+});
+
+Step(/^I open the "([^"]*)" tab$/, async ({ app }, name: string) => {
+  await app.openTab(name);
+});
+
+Then(/^the "([^"]*)" tab is highlighted$/, async ({ app }, name: string) => {
+  await expect(app.tab(name)).toHaveClass(/navItemActive/);
+});
+
+Then(/^the tab bar shows (.+), in that order$/, async ({ page }, list: string) => {
+  await expect(page.getByRole('navigation').getByRole('button')).toHaveText(quoted(list));
+});
+
+Then(/^the tab bar stays visible$/, async ({ page }) => {
+  const nav = page.getByRole('navigation');
+  await expect(nav).toBeInViewport();
+});
+
+Given(/^I am using a phone-sized screen$/, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+});
+
+async function scrollsSideways(page: import('@playwright/test').Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+}
+
+When(/^I open each tab in turn$/, async ({ app, page }) => {
+  const sideways: string[] = [];
+  for (const tab of Object.keys(TAB_HEADINGS)) {
+    await app.openTab(tab);
+    if (await scrollsSideways(page)) sideways.push(tab);
+  }
+  app.scratch.sideways = sideways;
+});
+
+Then(/^no screen scrolls sideways$/, async ({ app }) => {
+  expect(app.scratch.sideways, 'tabs whose page scrolls sideways').toEqual([]);
+});
+
+Then(/^the page does not scroll sideways$/, async ({ page }) => {
+  expect(await scrollsSideways(page)).toBe(false);
+});
+
+// --- Sheets -------------------------------------------------------------------
+
+Then(/^a sheet titled "([^"]*)" opens over the screen$/, async ({ app }, title: string) => {
+  await expect(app.sheetTitled(title)).toBeVisible();
+});
+
+Given(/^a sheet titled "([^"]*)" is open$/, async ({ app, page }, title: string) => {
+  if (title !== 'Add planned transaction') throw new Error(`Don't know how to open "${title}"`);
+  await app.ensureTab('Cashflow');
+  await page.getByRole('button', { name: 'Add transaction' }).click();
+  await expect(app.sheetTitled(title)).toBeVisible();
+});
+
+Then(/^the sheet is closed$/, async ({ app }) => {
+  await app.expectSheetClosed();
+});
+
+Then(/^the sheet stays open$/, async ({ app }) => {
+  await expect(app.sheet).toBeVisible();
+});
+
+When(/^I tap outside the sheet$/, async ({ app, page }) => {
+  const box = await app.sheet.boundingBox();
+  if (!box) throw new Error('No sheet');
+  // The backdrop fills the phone frame; the sheet sits at the bottom.
+  await page.mouse.click(box.x + box.width / 2, Math.max(5, box.y / 2));
+});
+
+// --- Buttons and text ---------------------------------------------------------
+
+Step(/^I tap "([^"]*)"$/, async ({ app }, name: string) => {
+  await app.tap(name);
+});
+
+Then(/^I see "([^"]*)"$/, async ({ page }, text: string) => {
+  await expect(page.getByText(text).first()).toBeVisible();
+});
+
+Then(/^I do not see "([^"]*)"$/, async ({ page }, text: string) => {
+  await expect(page.getByText(text)).toHaveCount(0);
+});
+
+Then(
+  /^I (see|do not see) (?:a|an) ("[^"]+" (?:button|field)(?:(?:,| and| or) (?:a |an )?"[^"]+" (?:button|field))*)$/,
+  async ({ app }, mode: string, list: string) => {
+    for (const [, name, kind] of list.matchAll(/"([^"]+)" (button|field)/g)) {
+      const scope = await app.scope();
+      const count =
+        kind === 'button'
+          ? await scope.getByRole('button', { name, exact: true }).count()
+          : mode === 'see'
+            ? await app.field(name).then(() => 1, () => 0)
+            : Number(await app.hasField(name));
+      if (mode === 'see') expect(count, `"${name}" ${kind}`).toBeGreaterThan(0);
+      else expect(count, `"${name}" ${kind}`).toBe(0);
+    }
+  },
+);
+
+Then(/^I see one "([^"]*)" field$/, async ({ app, page }, name: string) => {
+  const labels = (await app.scope()).locator('label').filter({ has: page.getByText(name, { exact: true }) });
+  await expect(labels).toHaveCount(1);
+});
+
+Then(/^I see the fields (.+)$/, async ({ app }, list: string) => {
+  for (const name of quoted(list)) {
+    const scope = await app.scope();
+    await expect(app.fieldLocator(name, scope).or(app.toggleGroup(name, scope)).first(), name).toBeVisible();
+  }
+});
+
+Then(/^I see an? "([^"]*)" field showing (\d{1,2} \w+ \d{4})$/, async ({ app }, name: string, date: string) => {
+  await expect(await app.field(name)).toHaveValue(isoDate(date));
+});
+
+Then(/^the "([^"]*)" button is (disabled|enabled)$/, async ({ app }, name: string, state: string) => {
+  const button = await app.button(name);
+  if (state === 'disabled') await expect(button).toBeDisabled();
+  else await expect(button).toBeEnabled();
+});
+
+// --- Fields -------------------------------------------------------------------
+
+Step(/^I fill "([^"]*)" with "([^"]*)"$/, async ({ app }, name: string, value: string) => {
+  await app.fill(name, value);
+});
+
+Step(/^I choose "([^"]*)" for "([^"]*)"$/, async ({ app }, option: string, name: string) => {
+  await app.choose(name, option);
+});
+
+Step(/^I change "([^"]*)" to "([^"]*)"$/, async ({ app }, name: string, value: string) => {
+  await app.set(name, value);
+});
+
+Step(/^I pick (\d{1,2} \w+ \d{4}) in "([^"]*)"$/, async ({ app }, date: string, name: string) => {
+  await app.fill(name, isoDate(date));
+});
+
+Then(/^the "([^"]*)" field shows "([^"]*)"$/, async ({ app }, name: string, value: string) => {
+  await expect(await app.field(name)).toHaveValue(value);
+});
+
+Then(/^the "([^"]*)" field shows (\d{1,2} \w+ \d{4})$/, async ({ app }, name: string, date: string) => {
+  await expect(await app.field(name)).toHaveValue(isoDate(date));
+});
+
+Then(/^the "([^"]*)" field is empty$/, async ({ app }, name: string) => {
+  await expect(await app.field(name)).toHaveValue('');
+});
+
+Then(/^the "([^"]*)" field is disabled$/, async ({ app }, name: string) => {
+  await expect(await app.field(name)).toBeDisabled();
+});
+
+Then(/^"([^"]*)" is selected for "([^"]*)"$/, async ({ app }, option: string, name: string) => {
+  const select = await app.controlOrToggle(name, await app.scope());
+  if (select && (await select.evaluate((el) => el.tagName)) === 'SELECT') {
+    const text = await select.evaluate((el) => (el as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? '');
+    expect(text).toBe(option);
+  } else {
+    expect(await app.selectedToggle(name)).toBe(option);
+  }
+});
+
+Then(/^the "([^"]*)" choices are exactly (.+)$/, async ({ app }, name: string, list: string) => {
+  await expect(app.toggleGroup(name, await app.scope()).getByRole('button')).toHaveText(quoted(list));
+});

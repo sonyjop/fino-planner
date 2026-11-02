@@ -1,195 +1,373 @@
 Feature: Annual summary
-  A fourth tab summarising one financial year (April to March). It shows how
-  much is planned for the year and how much has been committed so far, as a
-  yearly figure, a month-by-month table, and a table per category.
+  As someone planning a whole financial year
+  I want to see how much is planned for the year and how much I've committed so far
+  So that I can judge the year as a whole, month by month and category by category
 
-  Definitions used throughout:
-  - Planned   = everything completed out of planned - both rule based and adhoc planning.
-  - Committed = completed (actual) transactions only.
-  Net = income minus expense, for planned and for committed separately.
-  Figures are computed each time there is change in rule/cashflow based on event driven. Everytime screen shows information 
-  from financial year summary document from DB.
-  (architecture.md §2.5, §7)
-  
+  The fourth tab, "Summary". It covers one financial year, April to March.
+  - Planned   = the planned amount of every rule occurrence and every saved entry,
+                whether still planned or completed. An entry created directly as
+                completed planned nothing, so it adds 0.
+  - Committed = the actual amount of completed entries only.
+  - Net       = income minus expense, for planned and for committed separately.
+  Each occurrence counts once, in the month its completed row is dated (or the month
+  the rule scheduled it, while still planned). Figures update after every change,
+  without reloading. (architecture.md §2.5, §7)
+
   Background:
-    Given I am unlocked and on the Annual Summary screen
+    Given today is 2 November 2026
+    And I have unlocked the app
 
   # --- Financial year selection ---
 
   Scenario: The screen opens on the current financial year
-    Given today is 28 September 2026
-    Then the selector shows "FY 2026–27"
-    And the figures cover 1 April 2026 to 31 March 2027
+    When I open the "Summary" tab
+    Then I see the "Annual Summary" screen
+    And the year selector shows "FY 2026–27"
+    And the monthwise table runs from "Apr 2026" to "Mar 2027"
 
-  Scenario: January to March belong to the financial year that started the previous April
+  Scenario: January to March belong to the year that started the April before
     Given today is 15 February 2027
-    Then the selector shows "FY 2026–27"
+    When I open the "Summary" tab
+    Then the year selector shows "FY 2026–27"
+
+  Scenario: April starts a new financial year
+    Given today is 1 April 2027
+    When I open the "Summary" tab
+    Then the year selector shows "FY 2027–28"
 
   Scenario: Moving between financial years with the chevrons
-    When I tap the "next year" chevron
-    Then the selector shows "FY 2027–28" and all figures cover April 2027 to March 2028
-    When I tap the "previous year" chevron twice
-    Then the selector shows "FY 2025–26"
+    When I open the "Summary" tab
+    And I tap "Next year"
+    Then the year selector shows "FY 2027–28"
+    And the monthwise table runs from "Apr 2027" to "Mar 2028"
+    When I tap "Previous year"
+    And I tap "Previous year"
+    Then the year selector shows "FY 2025–26"
 
-  Scenario: Navigating away and back keeps the selected financial year
-    Given I have moved to a financial year other than the current one
-    When I switch to another tab and back to Annual Summary
-    Then I am still viewing the financial year I had selected
+  Scenario: Switching tabs keeps the year I picked
+    When I open the "Summary" tab
+    And I tap "Next year"
+    And I open the "Cashflow" tab
+    And I open the "Summary" tab
+    Then the year selector shows "FY 2027–28"
 
   # --- What counts as planned and committed ---
 
-  Scenario: Rule occurrences count as planned for every month they fall in
-    Given an active rule of 1,000 expense on the 5th of every month, starting before this financial year and never ending
-    And none of its occurrences in this financial year have been completed
-    Then planned expense for the year includes 12,000
-    And committed expense for the year includes nothing from that rule
+  Scenario: A rule's occurrences count as planned in every month they fall in
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹12,000 | ₹0        |
+    And every month row shows expense planned 1,000 and done 0
 
-  Scenario: Saved planned (adhoc) transactions count as planned only
-    Given a saved planned expense of 5,000 in June
-    Then planned expense for June and for the year both include 5,000
-    And committed expense does not include it
+  Scenario: A saved planned entry counts as planned only
+    Given these transactions exist:
+      | Title  | Type    | Amount | Sub-category         | Date       | Status  |
+      | Repair | Expense | 5000   | Housing › House Rent | 2026-06-10 | Planned |
+    When I open the "Summary" tab
+    Then the "Jun 2026" row shows expense planned 5,000 and done 0
+    And the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹5,000  | ₹0        |
 
-  Scenario: A completed rule occurrence counts once, in both planned and committed
-    Given an active monthly rule of 1,000 expense
-    And its July occurrence has been completed for 800
-    Then planned expense for July includes 1,000 once
-    And committed expense for July includes 800.
+  Scenario Outline: A completed rule occurrence counts once: the plan as planned, the payment as committed
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And I have completed the July 2026 occurrence of "Rent" for <actual>
+    When I open the "Summary" tab
+    Then the "Jul 2026" row shows expense planned 1,000 and done <actual>
+    And the yearly totals show:
+      |         | Planned | Committed   |
+      | Expense | ₹12,000 | <committed> |
 
-  Scenario: A completed amount that differs from the rule replaces the rule amount in planned
-    Given an active monthly rule of 1,000 expense
-    And its August occurrence was completed for 1,200
-    Then planned expense for August includes 1,000 from that rule - take value from planned amount
-    And committed expense for August includes 1,200 - take value from actual amount.
+    Examples:
+      | actual | committed |
+      | 800    | ₹800      |
+      | 1,200  | ₹1,200    |
 
-  Scenario: An unplanned transaction completed directly adds only to committed
-    Given a transaction of 3,000 expense created directly as completed in October, with no rule and no earlier plan
-    Then planned expense for October includes 0
-    And committed expense for October includes 3,000
+  Scenario: An entry created directly as completed counts as committed only
+    Given these transactions exist:
+      | Title  | Type    | Amount | Sub-category         | Date       | Status    |
+      | Repair | Expense | 3000   | Housing › House Rent | 2026-10-10 | Completed |
+    When I open the "Summary" tab
+    Then the "Oct 2026" row shows expense planned 0 and done 3,000
 
-  Scenario: Moving a transaction back from completed to planned removes it from committed only
-    Given a completed expense of 2,000 in November
-    When I change its status back to Planned
-    Then committed expense for November drops by 2,000
-    And planned expense for November is unchanged
+  Scenario: Moving an entry back to planned removes it from committed only
+    Given these transactions exist:
+      | Title  | Type    | Amount | Sub-category         | Date       | Status  |
+      | Repair | Expense | 2000   | Housing › House Rent | 2026-11-10 | Planned |
+    And I have completed "Repair" for 2000
+    And I have moved "Repair" back to planned
+    When I open the "Summary" tab
+    Then the "Nov 2026" row shows expense planned 2,000 and done 0
 
-  Scenario: A past-month rule occurrence that was never completed still counts as planned
-    Given today is in December
-    And a rule's May occurrence was never completed
-    Then planned expense for May still includes that occurrence
-    And committed expense for May does not
+  Scenario: A past occurrence that was never completed still counts as planned
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    When I open the "Summary" tab
+    Then the "May 2026" row shows expense planned 1,000 and done 0
 
-  Scenario: Paused and cancelled rules contribute nothing
-    Given a rule is paused, and another rule is cancelled
-    Then neither contributes to planned in any month of the year
+  Scenario: Paused and cancelled rules count nowhere
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category              | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent      | Monthly | 5   | 2026-01-01 |
+      | Gym  | Expense | 1500   | Lifestyle › Gym & Fitness | Monthly | 10  | 2026-01-01 |
+    And I have paused "Rent"
+    And I have cancelled "Gym"
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹0      | ₹0        |
 
-  Scenario: A rule that starts or ends mid-year only counts its own months
-    Given an active monthly rule that starts on 1 September and ends on 31 December of this financial year
-    Then planned includes its occurrences for September to December only
+  Scenario: A rule that starts and ends mid-year counts only its own months
+    Given these recurring rules exist:
+      | Name   | Type    | Amount | Sub-category        | Repeats | Day | Start date | End date   |
+      | Course | Expense | 1000   | Lifestyle › Hobbies | Monthly | 10  | 2026-09-01 | 2026-12-31 |
+    When I open the "Summary" tab
+    Then the "Aug 2026" row shows expense planned 0 and done 0
+    And the "Sep 2026" row shows expense planned 1,000 and done 0
+    And the "Dec 2026" row shows expense planned 1,000 and done 0
+    And the "Jan 2027" row shows expense planned 0 and done 0
+    And the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹4,000  | ₹0        |
 
-  Scenario: A new rule version is counted with the right amount for each month
-    Given a monthly rule of 1,000 was revised to 1,100 effective 1 October
-    Then planned includes 1,000 for April to September and 1,100 for October to March from that rule
-    And no month counts both versions
+  Scenario: A changed amount counts from its effective month, never twice
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And I have changed the amount of "Rent" to 1100 effective 1 October 2026
+    When I open the "Summary" tab
+    Then the "Sep 2026" row shows expense planned 1,000 and done 0
+    And the "Oct 2026" row shows expense planned 1,100 and done 0
+    And the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹12,600 | ₹0        |
 
-  Scenario: Quarterly and yearly rules fall only in the months they fire
-    Given an active quarterly rule of 3,000 that starts in April
-    And an active yearly rule of 12,000 that fires in January
-    Then planned includes 3,000 in April, July, October and January only
-    And 12,000 in January only
+  Scenario: Quarterly and yearly rules count only in the months they fall in
+    Given these recurring rules exist:
+      | Name       | Type    | Amount | Sub-category                | Repeats   | Day | Month   | Start date |
+      | Tax        | Expense | 3000   | Housing › Property Tax      | Quarterly | 15  | April   | 2026-01-01 |
+      | Life cover | Expense | 12000  | Protection › Life Insurance | Yearly    | 22  | January | 2026-01-01 |
+    When I open the "Summary" tab
+    Then the months with planned expense are exactly:
+      | Month    | Planned |
+      | Apr 2026 | 3,000   |
+      | Jul 2026 | 3,000   |
+      | Oct 2026 | 3,000   |
+      | Jan 2027 | 15,000  |
 
-  Scenario: Transactions are bucketed by their date
-    Given a transaction dated 31 March 2027 and another dated 1 April 2027
-    Then the first counts in March of FY 2026–27
-    And the second counts in April of FY 2027–28
+  Scenario: Entries count in the month and year of their date
+    Given these transactions exist:
+      | Title | Type    | Amount | Sub-category         | Date       | Status  |
+      | Last  | Expense | 400    | Housing › House Rent | 2027-03-31 | Planned |
+      | First | Expense | 600    | Housing › House Rent | 2027-04-01 | Planned |
+    When I open the "Summary" tab
+    Then the "Mar 2027" row shows expense planned 400 and done 0
+    When I tap "Next year"
+    Then the "Apr 2027" row shows expense planned 600 and done 0
+
+  Scenario: An occurrence completed with a date in the next month counts there
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And I have completed the November 2026 occurrence of "Rent" dated 2 December 2026
+    When I open the "Summary" tab
+    Then the "Nov 2026" row shows expense planned 0 and done 0
+    And the "Dec 2026" row shows expense planned 2,000 and done 1,000
+    And the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹12,000 | ₹1,000    |
+
+  Scenario: An occurrence completed into the next financial year counts there
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And I have completed the March 2027 occurrence of "Rent" dated 2 April 2027
+    When I open the "Summary" tab
+    Then the "Mar 2027" row shows expense planned 0 and done 0
+    And the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹11,000 | ₹0        |
+    When I tap "Next year"
+    Then the "Apr 2027" row shows expense planned 2,000 and done 1,000
 
   # --- Yearly figure ---
 
   Scenario: The yearly totals card
-    Then I see, for the whole financial year:
-      | Row     | Planned                        | Committed                        |
-      | Income  | total planned income           | total committed income           |
-      | Expense | total planned expense          | total committed expense          |
-      | Net     | planned income − planned expense | committed income − committed expense |
+    Given these transactions exist:
+      | Title  | Type    | Amount | Sub-category         | Date       | Status    |
+      | Salary | Income  | 50000  | Income › Salary      | 2026-11-01 | Completed |
+      | Bonus  | Income  | 20000  | Income › Salary      | 2027-03-01 | Planned   |
+      | Rent   | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
+    And I have completed "Rent" for 24000
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Income  | ₹20,000 | ₹50,000   |
+      | Expense | ₹24,000 | ₹24,000   |
+      | Net     | -₹4,000 | ₹26,000   |
 
   Scenario: The yearly totals equal the sum of the months
-    Then every yearly figure equals the sum of the same figure across the twelve months in the monthwise table
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And these transactions exist:
+      | Title  | Type   | Amount | Sub-category    | Date       | Status    |
+      | Salary | Income | 50000  | Income › Salary | 2026-11-01 | Completed |
+    When I open the "Summary" tab
+    Then the "FY total" row matches the yearly totals card
+    And the "FY total" row equals the sum of the twelve month rows
 
-  Scenario: A negative net is shown clearly as negative
-    Given planned expense for the year is greater than planned income
-    Then planned net is shown with a minus sign and in the expense colour
+  Scenario: A negative net stands out
+    Given these transactions exist:
+      | Title | Type    | Amount | Sub-category         | Date       | Status  |
+      | Rent  | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |     | Planned  | Committed |
+      | Net | -₹24,000 | ₹0        |
+    And the planned net is shown in the expense colour
 
   # --- Monthwise split ---
 
-  Scenario: The monthwise table lists all twelve months in financial-year order
-    Then I see one row per month from April to March, labelled with month and year (e.g. "Apr 2026" … "Mar 2027")
-    And a final "FY total" row
-    And each row shows planned and committed for income and for expense, and planned and committed net
+  Scenario: The monthwise table lists the twelve months in financial-year order
+    When I open the "Summary" tab
+    Then I see "Month by month"
+    And the monthwise table rows are "Apr 2026", "May 2026", "Jun 2026", "Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026", "Jan 2027", "Feb 2027", "Mar 2027" and "FY total"
+    And the monthwise table has columns "Income", "Expense" and "Net", each split into "Plan" and "Done"
 
-  Scenario: Months with no activity still appear
-    Given nothing is planned or completed in February
-    Then the February row is shown with zeros, not hidden
+  Scenario: Months with nothing in them still appear, with zeros
+    When I open the "Summary" tab
+    Then the "Feb 2027" row shows expense planned 0 and done 0
+    And the "Feb 2027" row shows income planned 0 and done 0
 
   Scenario: The current month is highlighted
-    Given the selected financial year contains today
-    Then the row for the current month is visually highlighted
+    When I open the "Summary" tab
+    Then the "Nov 2026" row is highlighted as the current month
+    And no other month row is highlighted
 
-  Scenario: Tapping a month opens it on the Cashflow screen
-    When I tap the "Aug 2026" row
-    Then the Cashflow tab opens showing August 2026
+  Scenario: No month is highlighted in another financial year
+    When I open the "Summary" tab
+    And I tap "Next year"
+    Then no month row is highlighted
 
-  Scenario: The table fits a phone screen
-    Given I am on a phone-width screen
-    Then the monthwise table is readable without zooming, using compact amounts where needed
-    And the month column stays visible if the table scrolls sideways
+  Scenario: Tapping a month opens it in Cashflow
+    When I open the "Summary" tab
+    And I tap the "Aug 2026" row
+    Then I see the "Cashflow" screen
+    And the month selector shows "August 2026"
+
+  Scenario: Table amounts are short and tidy
+    Given these transactions exist:
+      | Title | Type    | Amount | Sub-category         | Date       | Status  |
+      | A     | Expense | 800    | Housing › House Rent | 2026-04-10 | Planned |
+      | B     | Expense | 1000   | Housing › House Rent | 2026-05-10 | Planned |
+      | C     | Expense | 1200   | Housing › House Rent | 2026-06-10 | Planned |
+      | D     | Expense | 120000 | Housing › House Rent | 2026-07-10 | Planned |
+    When I open the "Summary" tab
+    Then the "Apr 2026" row shows "₹800" for expense planned
+    And the "May 2026" row shows "₹1K" for expense planned
+    And the "Jun 2026" row shows "₹1.2K" for expense planned
+    And the "Jul 2026" row shows "₹1.2L" for expense planned
+    And the "Aug 2026" row shows "₹0" for expense planned
+    # Compact amounts never show a pointless ".0".
+
+  Scenario: The monthwise table fits a phone screen
+    Given I am using a phone-sized screen
+    When I open the "Summary" tab
+    Then the page does not scroll sideways
+    And the monthwise table scrolls sideways on its own
+    And the month column stays visible while it does
 
   # --- Category split ---
 
-  Scenario: The category table shows one row per top-level category
-    Then I see a category table with one row per category from Master Data (e.g. Housing, Essentials, Income)
-    And each row shows that category's planned and committed amounts for the financial year
-    And a category's amounts are the sum of all its sub-categories, including archived ones
+  Scenario: The category tables
+    Given these transactions exist:
+      | Title   | Type    | Amount | Sub-category                  | Date       | Status    |
+      | Salary  | Income  | 50000  | Income › Salary               | 2026-11-01 | Completed |
+      | Rent    | Expense | 24000  | Housing › House Rent          | 2026-11-05 | Planned   |
+      | Upkeep  | Expense | 6000   | Housing › Society Maintenance | 2026-11-06 | Planned   |
+      | Grocery | Expense | 10000  | Essentials › Grocery          | 2026-11-03 | Planned   |
+    When I open the "Summary" tab
+    Then I see "By category"
+    And the Income category table shows:
+      | Category | Planned | Committed | Share |
+      | Income   | 0       | 50,000    | 0%    |
+      | Total    | 0       | 50,000    |       |
+    And the Expense category table shows:
+      | Category   | Planned | Committed | Share |
+      | Housing    | 30,000  | 0         | 75%   |
+      | Essentials | 10,000  | 0         | 25%   |
+      | Total      | 40,000  | 0         |       |
+    # A category adds up all its sub-categories; rows run from the largest planned amount.
 
-  Scenario: Archived categories still appear for years they were used in
-    Given the category "Transport" was archived after being used in this financial year
-    Then Transport still appears in the category table with its name, icon and colour
+  Scenario: Section totals match the yearly totals
+    Given these transactions exist:
+      | Title   | Type    | Amount | Sub-category         | Date       | Status    |
+      | Salary  | Income  | 50000  | Income › Salary      | 2026-11-01 | Completed |
+      | Rent    | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
+      | Grocery | Expense | 10000  | Essentials › Grocery | 2026-11-03 | Completed |
+    When I open the "Summary" tab
+    Then the Income category total matches the yearly income totals
+    And the Expense category total matches the yearly expense totals
 
-  Scenario: Income and expense categories are shown separately
-    Given a category has both income and expense transactions in the year
-    Then its income and its expense are shown in separate sections, "Income" and "Expense"
-    And each section has its own total row
+  Scenario: Categories with nothing in the year are left out
+    Given these transactions exist:
+      | Title | Type    | Amount | Sub-category         | Date       | Status  |
+      | Rent  | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
+    When I open the "Summary" tab
+    Then the Expense category table lists only "Housing"
+    And I do not see an Income category table
 
-  Scenario: Category section totals match the yearly totals
-    Then the total of the Expense section equals the yearly planned and committed expense
-    And the total of the Income section equals the yearly planned and committed income
+  Scenario: An archived category still shows for the years it was used
+    Given these transactions exist:
+      | Title  | Type    | Amount | Sub-category     | Date       | Status    |
+      | Petrol | Expense | 3000   | Transport › Fuel | 2026-11-01 | Completed |
+    And I have archived the category "Transport"
+    When I open the "Summary" tab
+    Then the Expense category table shows "Transport" with its icon and colour
 
-  Scenario: Categories are ordered by planned amount
-    Then within each section, categories are listed from the largest planned amount to the smallest
+  Scenario: A category uses its current Master Data name and colour
+    Given these transactions exist:
+      | Title  | Type    | Amount | Sub-category     | Date       | Status    |
+      | Petrol | Expense | 3000   | Transport › Fuel | 2026-11-01 | Completed |
+    And I have renamed the category "Transport" to "Travel"
+    When I open the "Summary" tab
+    Then the Expense category table shows "Travel"
+    And the Expense category table does not show "Transport"
 
-  Scenario: Categories with nothing planned or committed are left out
-    Given a category has no planned and no committed amount in the selected financial year
-    Then it does not appear in the category table
-
-  Scenario: A category's share of the section is shown
-    Then each category row shows its planned amount as a percentage of its section's planned total
-
-  Scenario: Categories use their Master Data name, icon and colour
-    Given I rename or recolour a category in Master Data
-    Then the category table shows the new name and colour the next time I open the summary
-
-  Scenario: A transaction whose sub-category does not exist is still counted
-    Given a transaction or rule refers to a sub-category id that does not exist in Master Data
-    Then its amount appears under an "Uncategorised" row
+  @unit
+  Scenario: An amount whose sub-category is missing is still counted
+    Given a transaction refers to a sub-category that doesn't exist
+    Then its amount appears in an "Uncategorised" row
     And the section totals still match the yearly totals
 
   # --- Empty and loading states ---
 
-  Scenario: A financial year with no data
-    Given nothing is planned or completed in the selected financial year
-    Then the yearly card shows zeros
-    And the monthwise table shows all twelve months with zeros
-    And the category table shows a short "Nothing planned for this year yet" message instead of rows
+  Scenario: A financial year with nothing in it
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Income  | ₹0      | ₹0        |
+      | Expense | ₹0      | ₹0        |
+      | Net     | ₹0      | ₹0        |
+    And every month row shows expense planned 0 and done 0
+    And I see "Nothing planned for this year yet"
 
-  Scenario: Figures update after changes elsewhere
-    Given I add, complete or delete a transaction, or change a rule
-    When I return to the Annual Summary tab
-    Then every figure reflects that change without reloading the app
+  Scenario: Figures follow changes made elsewhere, without reloading
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹0      | ₹0        |
+    When I open the "Cashflow" tab
+    And I add a planned expense "Rent" of 24000 in "Housing › House Rent" on 5 November 2026
+    And I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹24,000 | ₹0        |

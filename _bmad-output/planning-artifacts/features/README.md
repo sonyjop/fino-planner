@@ -1,0 +1,47 @@
+# finoPlanner — feature files
+
+These `.feature` files are the behaviour contract for finoPlanner, written as user
+stories in Gherkin. Every step is something a person does or sees on screen. They are
+meant to run end to end with Playwright (`playwright-bdd`) against the real app, after
+every change, major or minor.
+
+## Conventions
+
+- **Fresh device per scenario.** Every scenario starts with empty storage. Background
+  steps set "today" and unlock the app through the UI.
+- **Today is fixed.** `Given today is 2 November 2026` pins the browser clock, so month,
+  financial-year and "next due" figures are deterministic. A scenario may set a different
+  date; the app then reloads and is unlocked again.
+- **On-screen wording in quotes.** Quoted text is exactly what the screen shows: button
+  labels, headings, messages and amounts (e.g. "Mark completed", "₹24,000").
+- **Amounts.** Full amounts are written as shown on screen (`₹24,000`). Summary tables use
+  compact amounts, so steps about table cells give plain numbers (`1,000`) and compare by
+  value.
+- **Data set-up goes through the UI.** Steps such as `Given these recurring rules exist:`
+  and `Given these transactions exist:` fill the real forms. Columns:
+  - Rules: `Name | Type | Amount | Sub-category | Repeats | Day | Month | Start date | End date | Paid with`
+  - Transactions: `Title | Type | Amount | Sub-category | Date | Status | Paid with`
+  - Optional columns may be left out. `Sub-category` is written as the picker shows it,
+    `Category › Sub-category`. `Paid with` is an instrument as listed, e.g. `HDFC Regalia ••4321`.
+  - A transaction with Status `Completed` is created directly as completed (nothing planned).
+- **Dates.** Sentences use `2 November 2026`; table cells use ISO `2026-11-02`.
+  `When I go to <Month Year>` opens the Cashflow tab on that month.
+- **Known failures are intended.** Where the UI falls short of the behaviour described,
+  the scenario states the intended behaviour and fails until the app is fixed.
+- **Tags.**
+  - `@unit` — the behaviour can't be reached through the UI (e.g. corrupt data). It is
+    covered by unit tests; Playwright skips it.
+
+## Coverage
+
+| Feature file | Screens and sheets |
+|---|---|
+| `auth.feature` | Unlock / set-up screen |
+| `app-navigation.feature` | Tab bar, bottom sheets |
+| `cashflow-dashboard.feature` | Cashflow tab |
+| `transactions.feature` | Transaction sheet |
+| `recurring-rules-ui.feature` | Rules tab, rule sheet (read side, history) |
+| `recurring-rules-lifecycle.feature` | Rule sheet (create, revise, pause, cancel, delete) |
+| `recurring-rules-materialization.feature` | Rule occurrences in Cashflow |
+| `master-data.feature` | Master Data tab, category and instrument sheets, pickers |
+| `annual-summary.feature` | Summary tab |

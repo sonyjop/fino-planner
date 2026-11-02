@@ -12,6 +12,7 @@ import TransactionRow from './TransactionRow';
 
 export default function CashflowScreen() {
   const transactions = useTransactionStore((s) => s.transactions);
+  const loading = useTransactionStore((s) => s.loading);
   const loadMonth = useTransactionStore((s) => s.loadMonth);
   const openSheet = useUiStore((s) => s.openSheet);
 
@@ -34,7 +35,8 @@ export default function CashflowScreen() {
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <div className={styles.screen}>
+    // aria-busy: the previous month's list stays on screen until the new one has loaded.
+    <div className={styles.screen} aria-busy={loading}>
       <h1>Cashflow</h1>
       <p className={styles.subtitle}>Plan ahead, stay in control</p>
 
