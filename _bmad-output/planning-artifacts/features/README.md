@@ -31,6 +31,8 @@ every change, major or minor.
 - **Tags.**
   - `@unit` — the behaviour can't be reached through the UI (e.g. corrupt data). It is
     covered by unit tests; Playwright skips it.
+  - `@dev-server` — also run against the Vite dev server, whose React StrictMode starts
+    everything twice. It catches start-up races that production hits only rarely.
 
 ## Coverage
 

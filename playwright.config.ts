@@ -11,6 +11,7 @@ const testDir = defineBddConfig({
 });
 
 const PORT = 5179;
+const DEV_PORT = 5180;
 
 export default defineConfig({
   testDir,
@@ -19,7 +20,6 @@ export default defineConfig({
   outputDir: 'e2e/test-results',
   expect: { timeout: 5_000 },
   use: {
-    baseURL: `http://localhost:${PORT}`,
     // Playwright's bundled Chromium doesn't support macOS 13; drive the installed Chrome.
     channel: 'chrome',
     // finoPlanner is a phone-first app: a phone-sized viewport is the default.
@@ -29,12 +29,26 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  // A production build, as users get it (dev mode's StrictMode double-runs effects).
-  // --mode e2e keeps the base path at '/'.
-  webServer: {
-    command: `npx vite build --mode e2e --outDir e2e/dist --emptyOutDir && npx vite preview --mode e2e --outDir e2e/dist --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  projects: [
+    // Every scenario, against a production build — what users get.
+    { name: 'production', use: { baseURL: `http://localhost:${PORT}` } },
+    // @dev-server scenarios again on the dev server: StrictMode runs effects twice there,
+    // which exposes races (e.g. first-run seeding) that production hits only rarely.
+    { name: 'dev-server', grep: /@dev-server/, use: { baseURL: `http://localhost:${DEV_PORT}` } },
+  ],
+  webServer: [
+    {
+      // --mode e2e keeps the base path at '/'.
+      command: `npx vite build --mode e2e --outDir e2e/dist --emptyOutDir && npx vite preview --mode e2e --outDir e2e/dist --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: `npx vite --port ${DEV_PORT} --strictPort`,
+      url: `http://localhost:${DEV_PORT}`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
 });

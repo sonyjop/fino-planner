@@ -85,11 +85,7 @@ export type RemoveOutcome = 'archived' | 'deleted';
 export const MetadataService = {
   /** Loads default groups on first run only — never overwrites existing data. */
   async ensureSeeded(): Promise<void> {
-    const existing = await metadataRepository.getAll();
-    if (existing.length > 0) return;
-    for (const group of buildSeedMetadataGroups()) {
-      await metadataRepository.save(group);
-    }
+    await metadataRepository.seedIfEmpty(buildSeedMetadataGroups());
   },
 
   async list(): Promise<MetadataGroup[]> {

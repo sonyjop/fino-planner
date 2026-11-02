@@ -7,3 +7,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-fix-moved-occurrence-double-count.md`
   summary: One full `npx vitest run` out of ten had a single failing test that couldn't be identified (unverified; medium if one of the suite's tests is flaky).
   evidence: Nine later full runs passed 126/126. To settle it, repeat `npx vitest run` until it recurs and capture the failing test's name (suspect jsdom sheet tests' default 1s `waitFor` under load).
+- source_spec: none
+  summary: Make adding and removing categories easier to find on the Master Data screen (rules unchanged: never-used deletes, used archives).
+  evidence: User asked 2026-11-02 for "a way to add/delete categories"; both exist but are hidden behind the category sheet. Split from the seeding-race fix as a separate UI deliverable; it needs a placement decision.

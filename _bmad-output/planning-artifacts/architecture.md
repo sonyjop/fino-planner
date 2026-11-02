@@ -62,7 +62,7 @@ Rules that keep every unit consistent:
 - **Archive, never delete, once used.** Groups and items carry `archived`. Archived entries are hidden from pickers but always resolvable for display and aggregation. Archiving a category archives its sub-categories; restoring a sub-category restores its parent. Permanent deletion is allowed only while `firstUsedAt` is unset. That flag is stamped the first time any transaction or rule version references the entry, and never cleared, so "ever used" survives the deletion of the transaction that used it.
 - **No sensitive numbers.** Master Data is stored unencrypted (§8.1). An instrument holds a nickname plus optional `last4` (exactly 4 digits). A nickname containing a run of more than 4 digits is rejected.
 - **No other enumerations in v1.** The old `status` and `account` groups are gone. Custom user-defined groups are out of scope. Payment mode and instrument are descriptive only: no balances or transfers in v1.
-- **Seeding** happens on first run only. Starter categories come with their sub-categories; the six payment modes come with the system "Cash" instrument under Cash.
+- **Seeding** happens on first run only, as one atomic step (`metadataRepository.seedIfEmpty`, a single read-write transaction), so overlapping first-run loads — two tabs, or React StrictMode's double effect in dev — seed exactly once. Starter categories come with their sub-categories; the six payment modes come with the system "Cash" instrument under Cash.
 
 ```ts
 interface MetadataGroup {

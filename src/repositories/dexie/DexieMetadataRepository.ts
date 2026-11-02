@@ -27,4 +27,12 @@ export class DexieMetadataRepository implements MetadataRepository {
   async delete(id: string): Promise<void> {
     await db.metadataGroups.delete(id);
   }
+
+  // One read-write transaction: IndexedDB runs overlapping ones on this store one after
+  // another (across tabs too), so a second caller sees the first caller's groups.
+  async seedIfEmpty(groups: MetadataGroup[]): Promise<void> {
+    await db.transaction('rw', db.metadataGroups, async () => {
+      if ((await db.metadataGroups.count()) === 0) await db.metadataGroups.bulkAdd(groups);
+    });
+  }
 }

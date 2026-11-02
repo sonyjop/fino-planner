@@ -83,14 +83,21 @@ export class App {
     await this.expectScreen('Cashflow');
   }
 
-  /** Sets up a passphrase on a fresh device, or unlocks an existing one. */
+  /**
+   * Sets up a passphrase on a fresh device, or unlocks an existing one. Retried as a whole:
+   * the dev server reloads the page once after its first-visit dependency optimisation,
+   * which can swap the screen between looking and acting.
+   */
   async unlock(): Promise<void> {
     if (!this.loaded) await this.open();
     const create = this.page.getByRole('button', { name: 'Create passphrase' });
     const unlock = this.page.getByRole('button', { name: 'Unlock', exact: true });
-    await expect(create.or(unlock)).toBeVisible();
-    if (await create.isVisible()) await this.setUpPassphrase(this.passphrase);
-    else await this.unlockWith();
+    await expect(async () => {
+      if (await this.heading('Cashflow').isVisible()) return;
+      await expect(create.or(unlock)).toBeVisible({ timeout: 2_000 });
+      if (await create.isVisible()) await this.setUpPassphrase(this.passphrase);
+      else await this.unlockWith();
+    }).toPass({ timeout: 25_000 });
   }
 
   async setToday(dateText: string): Promise<void> {

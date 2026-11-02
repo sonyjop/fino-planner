@@ -33,6 +33,7 @@ Feature: Master Data
     And I see a "Show archived" switch
     And I do not see a "Status" section
 
+  @dev-server
   Scenario: Starter categories and payment modes on first run
     When I open the "Master Data" tab
     Then the Categories section shows, in order:
@@ -45,6 +46,8 @@ Feature: Master Data
       | Lifestyle  | 8 sub-categories |
     And the Payment section shows, in order, "Credit Card", "Debit Card", "UPI", "Net Banking", "Cash" and "Wallet"
     And "Cash" has one instrument, "Cash"
+    # Each appears exactly once, even if the app starts twice at the same moment
+    # (two tabs, or the dev server's double start).
 
   Scenario: My changes survive a reload, and starter data isn't loaded again
     Given I have added a category "Education" with sub-category "School Fees"

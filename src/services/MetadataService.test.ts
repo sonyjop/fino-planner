@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { MetadataGroup } from '../models/MetadataGroup';
+import { db } from '../repositories/dexie/db';
 import { setUpTestDatabase } from '../test/dbTestUtils';
 import { groupsByKey, pickableLeaves, resolveLeaf } from '../utils/metadata';
 import { MetadataService, validateLabel } from './MetadataService';
@@ -55,6 +56,16 @@ describe('MetadataService', () => {
       const all = await groups();
       expect(all.filter((g) => g.name === 'Housing')).toHaveLength(0);
       expect(all.filter((g) => g.name === 'Home')).toHaveLength(1);
+    });
+
+    it('seeds once when two first-run loads overlap (two tabs, or a dev double-mount)', async () => {
+      await db.metadataGroups.clear();
+      await Promise.all([MetadataService.ensureSeeded(), MetadataService.ensureSeeded()]);
+      const all = await groups();
+      expect(groupsByKey(all, 'category').map((g) => g.name)).toEqual([
+        'Housing', 'Income', 'Essentials', 'Transport', 'Protection', 'Lifestyle',
+      ]);
+      expect(groupsByKey(all, 'paymentMode')).toHaveLength(6);
     });
   });
 
