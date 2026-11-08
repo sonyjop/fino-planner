@@ -13,3 +13,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-build-a-recurring-rule-redesign.md`
   summary: Tapping "From recurring rule" on a completed month before the Rules tab has been opened shows the rule sheet as "Add recurring rule" instead of the rule.
   evidence: `RuleFormSheet` looks the rule up in `useRuleStore.rules`, which only `RulesScreen` loads on mount; the pre-redesign sheet had the same lookup. Loading rules at app start, or having the sheet load the group itself, would fix it.
+- source_spec: none
+  summary: Build B2 — pay one transaction with several instruments (payment lines whose total is the actual amount), as specified by the @build-b scenarios in transactions.feature, master-data.feature and recurring-rules-materialization.feature.
+  evidence: Split from Build B on 2026-11-08 at the user's choice; skipped months (Build B1) is built first. Payment lines change the stored transaction shape, so this build needs one site-data clear.

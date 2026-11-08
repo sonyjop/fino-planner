@@ -39,8 +39,13 @@ export default function TransactionRow({ transaction }: TransactionRowProps) {
         <div className={`${styles.amount} ${styles[transaction.type]}`}>
           {sign} {formatCurrency(effectiveAmount(transaction))}
         </div>
-        {/* Upcoming/Completed sections already convey status, so the row shows how it's paid. */}
-        {paidWith && <span className={styles.instrument}>{paidWith}</span>}
+        {/* Upcoming/Completed sections already convey status, so the row shows how it's paid —
+            or, for a skipped rule month, that it never was. */}
+        {transaction.statusKind === 'skipped' ? (
+          <span className={styles.instrument}>Skipped</span>
+        ) : (
+          paidWith && <span className={styles.instrument}>{paidWith}</span>
+        )}
       </div>
     </button>
   );

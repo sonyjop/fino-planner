@@ -31,7 +31,7 @@ export default function CashflowScreen() {
     .filter((tx) => tx.statusKind === 'planned')
     .sort((a, b) => a.date.localeCompare(b.date));
   const completed = transactions
-    .filter((tx) => tx.statusKind === 'actual')
+    .filter((tx) => tx.statusKind === 'actual' || tx.statusKind === 'skipped')
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (

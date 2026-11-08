@@ -54,14 +54,15 @@ export class EncryptingTransactionRepository implements TransactionRepository {
   }
 
   async save(tx: Transaction): Promise<void> {
-    await this.raw.save(await this.toStored(tx));
+    await this.raw.save(await this.encode(tx));
   }
 
   async delete(id: string): Promise<void> {
     await this.raw.delete(id);
   }
 
-  private async toStored(tx: Transaction): Promise<StoredTransactionRecord> {
+  /** The encrypted record for a transaction — also used by EncryptingRuleRepository.commit. */
+  async encode(tx: Transaction): Promise<StoredTransactionRecord> {
     const encryptedFields: EncryptedTransactionFields = {
       title: tx.title,
       plannedAmount: tx.plannedAmount,

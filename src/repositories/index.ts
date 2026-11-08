@@ -16,14 +16,16 @@ import type { MetadataRepository } from './interfaces/MetadataRepository';
 import type { RuleRepository } from './interfaces/RuleRepository';
 import type { TransactionRepository } from './interfaces/TransactionRepository';
 
-export const transactionRepository: TransactionRepository = new EncryptingTransactionRepository(
-  new DexieTransactionRepository(),
-  cryptoService,
-);
+const encryptingTransactionRepository = new EncryptingTransactionRepository(new DexieTransactionRepository(), cryptoService);
 
+export const transactionRepository: TransactionRepository = encryptingTransactionRepository;
+
+// A rule's months (completed and skipped) are committed with the rule, encrypted the same way
+// as every other transaction (architecture.md §2.5 M4).
 export const ruleRepository: RuleRepository = new EncryptingRuleRepository(
   new DexieRuleRepository(),
   cryptoService,
+  (tx) => encryptingTransactionRepository.encode(tx),
 );
 
 export const metadataRepository: MetadataRepository = new DexieMetadataRepository();

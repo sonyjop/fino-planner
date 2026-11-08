@@ -24,6 +24,7 @@ export default function TransactionFormSheet() {
   const create = useTransactionStore((s) => s.create);
   const update = useTransactionStore((s) => s.update);
   const complete = useTransactionStore((s) => s.complete);
+  const skip = useTransactionStore((s) => s.skip);
   const remove = useTransactionStore((s) => s.remove);
 
   const isTransactionSheet = activeSheet?.type === 'transaction';
@@ -157,17 +158,46 @@ export default function TransactionFormSheet() {
     closeSheet();
   }
 
+  async function handleSkip() {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await skip(existing!);
+      closeSheet();
+    } catch {
+      setError('Couldn’t skip — please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const originLink = originRule && (
+    <button
+      type="button"
+      className={styles.originLink}
+      onClick={() => openSheet({ type: 'rule', mode: 'edit', targetId: originRule.ruleGroupId })}
+    >
+      From recurring rule: {originRule.name} · v{originRule.version}
+    </button>
+  );
+
+  // A skipped rule month is a record that it never happened (architecture.md §2.5 M4): the only
+  // thing to do with it is undo the skip, which plans the month again.
+  if (existing?.statusKind === 'skipped') {
+    return (
+      <BottomSheet title={existing.title} onClose={closeSheet}>
+        {originLink}
+        <p className={styles.note}>Skipped — this month was never paid.</p>
+        <Button type="button" variant="secondary" onClick={handleDelete} disabled={submitting}>
+          Undo skip
+        </Button>
+      </BottomSheet>
+    );
+  }
+
   return (
     <BottomSheet title={existing ? existing.title : 'Add planned transaction'} onClose={closeSheet}>
-      {originRule && (
-        <button
-          type="button"
-          className={styles.originLink}
-          onClick={() => openSheet({ type: 'rule', mode: 'edit', targetId: originRule.ruleGroupId })}
-        >
-          From recurring rule: {originRule.name} · v{originRule.version}
-        </button>
-      )}
+      {originLink}
       <form className={styles.form} onSubmit={handleSubmit}>
         <FormField label="Title">
           <input
@@ -291,6 +321,12 @@ export default function TransactionFormSheet() {
         <Button type="submit" disabled={submitting || !subCategoryId}>
           {isVirtual ? 'Mark completed' : existing ? 'Save changes' : 'Add entry'}
         </Button>
+
+        {isVirtual && (
+          <Button type="button" variant="secondary" onClick={handleSkip} disabled={submitting}>
+            Skip this month
+          </Button>
+        )}
 
         {existing && !isVirtual && (
           <Button type="button" variant="destructive" onClick={handleDelete} disabled={submitting}>

@@ -1,8 +1,9 @@
 import type { RuleChangeSet, RuleGroup, RuleVersion } from '../../../models/RecurringRule';
+import type { Transaction } from '../../../models/Transaction';
 import type { CryptoService } from '../../../services/CryptoService';
 import type { RuleRepository } from '../../interfaces/RuleRepository';
 import type { DexieRuleRepository } from '../DexieRuleRepository';
-import type { StoredRuleGroupRecord, StoredRuleVersionRecord } from '../StoredRecords';
+import type { StoredRuleGroupRecord, StoredRuleVersionRecord, StoredTransactionRecord } from '../StoredRecords';
 
 /** The fields that get encrypted into `cipherPayload` — everything not needed clear (architecture.md §8.1). */
 type EncryptedGroupFields = Pick<RuleGroup, 'name' | 'type' | 'createdAt'>;
@@ -18,6 +19,8 @@ export class EncryptingRuleRepository implements RuleRepository {
   constructor(
     private readonly raw: DexieRuleRepository,
     private readonly crypto: CryptoService,
+    /** How a rule's months are encrypted — the transaction repository's own encoding. */
+    private readonly encodeTransaction: (tx: Transaction) => Promise<StoredTransactionRecord>,
   ) {}
 
   async getGroups(): Promise<RuleGroup[]> {
@@ -43,11 +46,18 @@ export class EncryptingRuleRepository implements RuleRepository {
   }
 
   async commit(change: RuleChangeSet): Promise<void> {
-    const [group, versions] = await Promise.all([
+    const [group, versions, transactions] = await Promise.all([
       change.group ? this.groupToStored(change.group) : undefined,
       Promise.all((change.versions ?? []).map((v) => this.versionToStored(v))),
+      Promise.all((change.transactions ?? []).map((tx) => this.encodeTransaction(tx))),
     ]);
-    await this.raw.commit({ expectedRevision: change.expectedRevision, group, versions, deleteGroupId: change.deleteGroupId });
+    await this.raw.commit({
+      expectedRevision: change.expectedRevision,
+      group,
+      versions,
+      deleteGroupId: change.deleteGroupId,
+      transactions,
+    });
   }
 
   private async groupToStored(group: RuleGroup): Promise<StoredRuleGroupRecord> {

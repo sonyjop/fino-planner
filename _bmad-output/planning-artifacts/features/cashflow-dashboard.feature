@@ -130,7 +130,6 @@ Feature: Cashflow dashboard
     When I complete "Rent" for 25000
     Then the "Rent" row shows "− ₹25,000"
 
-  @build-b
   Scenario: A skipped month shows ₹0 and counts in Planned only
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |

@@ -1,48 +1,42 @@
+import { planComplete, planContext, planSkip, type CompleteMonthInput, type PlanContext } from '../domain/rules';
+import type { RuleChangeSet, RuleSnapshot } from '../models/RecurringRule';
 import type { Transaction } from '../models/Transaction';
-import { transactionRepository } from '../repositories';
-import { createId } from '../utils/id';
+import { ruleRepository } from '../repositories';
 import { domainEvents } from './domainEvents';
 import { MetadataService } from './MetadataService';
+import { RuleService } from './RuleService';
 
-/** What completing a month may set; type and sub-category come from the rule. */
-export type CompleteOccurrenceInput = Partial<Pick<Transaction, 'title' | 'actualAmount' | 'date' | 'instrumentId' | 'notes'>>;
+export type CompleteOccurrenceInput = CompleteMonthInput;
+
+type MonthPlan = (snapshot: RuleSnapshot, monthKey: string, ctx: PlanContext) => RuleChangeSet;
+
+/** Plans a change to one month of a rule, commits it with the rule, and returns the month's own entry. */
+async function writeMonth(occurrence: Transaction, plan: MonthPlan): Promise<Transaction> {
+  const { ruleGroupId, occurrenceMonthKey } = occurrence;
+  if (!ruleGroupId || !occurrenceMonthKey) throw new Error('Only a rule occurrence can be completed here');
+  const change = plan(await RuleService.get(ruleGroupId), occurrenceMonthKey, planContext());
+  const written = change.transactions ?? [];
+  await MetadataService.markUsed(written.map((tx) => tx.instrumentId));
+  await ruleRepository.commit(change);
+  await domainEvents.emit({
+    type: 'transactionsChanged',
+    dates: written.flatMap((tx) => [tx.date, `${tx.occurrenceMonthKey}-01`]),
+  });
+  return written[0];
+}
 
 /**
- * A rule's months (architecture.md §2.5). Completing a computed occurrence is the only way it
- * becomes a stored row: it keeps the rule's planned amount and is linked to the version and
- * month it came from, which then count as recorded.
+ * A rule's months (architecture.md §2.5). Completing or skipping a computed occurrence is the
+ * only way it becomes a stored row; src/domain/rules.ts decides what is written — completing
+ * also skips the earlier months that fell due unpaid.
  */
 export const OccurrenceService = {
   async complete(occurrence: Transaction, input: CompleteOccurrenceInput): Promise<Transaction> {
-    const { ruleId, ruleGroupId, occurrenceMonthKey } = occurrence;
-    if (!ruleId || !ruleGroupId || !occurrenceMonthKey) throw new Error('Only a rule occurrence can be completed here');
-    const claims = await transactionRepository.getByOccurrenceMonthRange(occurrenceMonthKey, occurrenceMonthKey);
-    if (claims.some((tx) => tx.ruleGroupId === ruleGroupId)) throw new Error('This month of the rule is already recorded');
+    return writeMonth(occurrence, (snapshot, monthKey, ctx) => planComplete(snapshot, monthKey, input, ctx));
+  },
 
-    const date = input.date ?? occurrence.date;
-    const now = new Date().toISOString();
-    const transaction: Transaction = {
-      id: createId(),
-      title: input.title ?? occurrence.title,
-      plannedAmount: occurrence.plannedAmount,
-      actualAmount: input.actualAmount ?? occurrence.plannedAmount,
-      type: occurrence.type,
-      subCategoryId: occurrence.subCategoryId,
-      date,
-      statusKind: 'actual',
-      instrumentId: 'instrumentId' in input ? input.instrumentId : occurrence.instrumentId,
-      notes: input.notes,
-      ruleId,
-      ruleGroupId,
-      occurrenceMonthKey,
-      monthKey: date.slice(0, 7),
-      year: Number(date.slice(0, 4)),
-      createdAt: now,
-      updatedAt: now,
-    };
-    await transactionRepository.save(transaction);
-    await MetadataService.markUsed([transaction.subCategoryId, transaction.instrumentId]);
-    await domainEvents.emit({ type: 'transactionsChanged', dates: [date, `${occurrenceMonthKey}-01`] });
-    return transaction;
+  /** "Skip this month". Undoing a skip is deleting its entry (TransactionService.delete). */
+  async skip(occurrence: Transaction): Promise<Transaction> {
+    return writeMonth(occurrence, planSkip);
   },
 };

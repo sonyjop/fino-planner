@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { RuleConflictError } from '../interfaces/RuleRepository';
 import { db } from './db';
-import type { StoredRuleGroupRecord, StoredRuleVersionRecord } from './StoredRecords';
+import type { StoredRuleGroupRecord, StoredRuleVersionRecord, StoredTransactionRecord } from './StoredRecords';
 
 /** A change set whose records are already encrypted — see EncryptingRuleRepository.commit. */
 export interface StoredRuleChangeSet {
@@ -9,6 +9,7 @@ export interface StoredRuleChangeSet {
   group?: StoredRuleGroupRecord;
   versions?: StoredRuleVersionRecord[];
   deleteGroupId?: string;
+  transactions?: StoredTransactionRecord[];
 }
 
 /**
@@ -48,7 +49,7 @@ export class DexieRuleRepository {
   async commit(change: StoredRuleChangeSet): Promise<void> {
     const groupId = change.group?.id ?? change.deleteGroupId;
     if (!groupId) throw new Error('A rule change set names no group');
-    await db.transaction('rw', db.ruleGroups, db.ruleVersions, async () => {
+    await db.transaction('rw', db.ruleGroups, db.ruleVersions, db.transactions, async () => {
       const current = await db.ruleGroups.get(groupId);
       const expected = change.expectedRevision;
       if (expected === undefined ? current !== undefined : current?.revision !== expected) {
@@ -61,6 +62,7 @@ export class DexieRuleRepository {
       }
       if (change.group) await db.ruleGroups.put(change.group);
       if (change.versions?.length) await db.ruleVersions.bulkPut(change.versions);
+      if (change.transactions?.length) await db.transactions.bulkPut(change.transactions);
     });
   }
 }

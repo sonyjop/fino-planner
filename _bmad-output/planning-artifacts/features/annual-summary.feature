@@ -197,7 +197,6 @@ Feature: Annual summary
     When I tap "Next year"
     Then the "Apr 2027" row shows expense planned 2,000 and done 1,000
 
-  @build-b
   Scenario: A skipped month counts as planned, never as committed
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
@@ -206,7 +205,6 @@ Feature: Annual summary
     When I open the "Summary" tab
     Then the "Nov 2026" row shows expense planned 1,000 and done 0
 
-  @build-b
   Scenario: Pausing a rule keeps its past months as skipped, still counted as planned
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |

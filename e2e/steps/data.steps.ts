@@ -45,6 +45,10 @@ Given(
   },
 );
 
+Given(/^I have skipped the (\w+ \d{4}) occurrence of "([^"]*)"$/, async ({ app }, month: string, rule: string) => {
+  await app.skipOccurrence(month, rule);
+});
+
 Step(/^I (?:have completed|complete) "([^"]*)" for ([\d,]+)$/, async ({ app }, title: string, actual: string) => {
   await app.completeTransaction(title, actual);
 });

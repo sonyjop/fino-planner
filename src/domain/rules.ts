@@ -9,7 +9,8 @@ import type {
   RuleStatus,
   RuleVersion,
 } from '../models/RecurringRule';
-import { daysInMonth, pad2 } from '../utils/date';
+import type { Transaction } from '../models/Transaction';
+import { daysInMonth, pad2, todayDateString } from '../utils/date';
 import { createId } from '../utils/id';
 import { formatDate } from '../utils/rule';
 
@@ -57,13 +58,15 @@ export interface ReviseRuleInput extends RuleTerms {
 
 export interface PlanContext {
   now: string;
+  /** Today as 'YYYY-MM-DD' — decides which months have fallen due (M4). */
+  today: string;
   newId: () => string;
   /** Whether a sub-category or instrument id exists in Master Data (V8). Unchecked when absent. */
   isKnownItem?: (id: string) => boolean;
 }
 
 export function planContext(isKnownItem?: (id: string) => boolean): PlanContext {
-  return { now: new Date().toISOString(), newId: createId, isKnownItem };
+  return { now: new Date().toISOString(), today: todayDateString(), newId: createId, isKnownItem };
 }
 
 export type RevisionPlan =
@@ -77,6 +80,21 @@ export interface Occurrence {
   date: string;
 }
 
+/** A month that fell due and has no entry (M4). */
+export interface MissedMonth {
+  monthKey: MonthKey;
+  occurrence: Occurrence;
+}
+
+/** What completing a month may set; type and sub-category come from the rule. */
+export interface CompleteMonthInput {
+  title?: string;
+  actualAmount?: number;
+  date?: string;
+  instrumentId?: string;
+  notes?: string;
+}
+
 const IDENTITY_FIXED = "Name, sub-category and type can't be changed. Add a new rule instead.";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -88,6 +106,16 @@ function dayBefore(date: string): string {
 
 function firstDayAfterMonth(monthKey: MonthKey): string {
   return format(addMonths(parseISO(`${monthKey}-01`), 1), 'yyyy-MM-dd');
+}
+
+function nextMonthKey(monthKey: MonthKey): MonthKey {
+  const [year, month] = monthKey.split('-').map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${pad2(month + 1)}`;
+}
+
+function previousMonthKey(monthKey: MonthKey): MonthKey {
+  const [year, month] = monthKey.split('-').map(Number);
+  return month === 1 ? `${year - 1}-12` : `${year}-${pad2(month - 1)}`;
 }
 
 function earlier(a: string, b: string | undefined): string {
@@ -226,7 +254,97 @@ export function nextDueDate(snapshot: RuleSnapshot, from: string): string | unde
   return undefined;
 }
 
+/**
+ * M4: every month of the rule — worked out as if it were active — that fell due before today
+ * and has no entry, from the rule's start up to the month before `beforeMonth` (or up to this
+ * month). Starting from the rule's start also catches a month left unpaid after paying ahead.
+ */
+export function missedMonths(snapshot: RuleSnapshot, today: string, beforeMonth?: MonthKey): MissedMonth[] {
+  const asActive = { group: { ...snapshot.group, status: 'active' as const }, versions: snapshot.versions };
+  const recorded = new Set(snapshot.recordedMonths);
+  const thisMonth = today.slice(0, 7);
+  const last = beforeMonth !== undefined && previousMonthKey(beforeMonth) < thisMonth ? previousMonthKey(beforeMonth) : thisMonth;
+  const missed: MissedMonth[] = [];
+  for (let monthKey = snapshot.group.startsOn.slice(0, 7); monthKey <= last; monthKey = nextMonthKey(monthKey)) {
+    const [year, month] = monthKey.split('-').map(Number);
+    const occurrence = occurrenceFor(asActive, year, month);
+    if (occurrence && occurrence.date < today && !recorded.has(monthKey)) missed.push({ monthKey, occurrence });
+  }
+  return missed;
+}
+
 // --- Planning saves -------------------------------------------------------------------
+
+/** A stored entry for one month of the rule, skipped unless overridden. */
+function monthEntry(group: RuleGroup, { monthKey, occurrence }: MissedMonth, ctx: PlanContext): Transaction {
+  return {
+    id: ctx.newId(),
+    title: group.name,
+    plannedAmount: occurrence.version.amount,
+    type: group.type,
+    subCategoryId: group.subCategoryId,
+    date: occurrence.date,
+    statusKind: 'skipped',
+    ruleId: occurrence.version.id,
+    ruleGroupId: group.id,
+    occurrenceMonthKey: monthKey,
+    monthKey: occurrence.date.slice(0, 7),
+    year: Number(occurrence.date.slice(0, 4)),
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+  };
+}
+
+function skippedEntries(snapshot: RuleSnapshot, ctx: PlanContext, beforeMonth?: MonthKey): Transaction[] {
+  return missedMonths(snapshot, ctx.today, beforeMonth).map((missed) => monthEntry(snapshot.group, missed, ctx));
+}
+
+/** The month's planned occurrence, refusing a month that already has an entry or has nothing planned. */
+function plannedMonth(snapshot: RuleSnapshot, monthKey: MonthKey): MissedMonth {
+  if (snapshot.recordedMonths.includes(monthKey)) throw new RuleValidationError('This month of the rule is already recorded');
+  const [year, month] = monthKey.split('-').map(Number);
+  const occurrence = occurrenceFor(snapshot, year, month);
+  if (!occurrence) throw new RuleValidationError('This month has nothing planned for the rule');
+  return { monthKey, occurrence };
+}
+
+/** Writing a rule's months bumps its revision, so two saves planned from one snapshot can't both land. */
+function withMonths(snapshot: RuleSnapshot, transactions: Transaction[], ctx: PlanContext): RuleChangeSet {
+  const { group } = snapshot;
+  return { expectedRevision: group.revision, group: { ...group, revision: group.revision + 1, updatedAt: ctx.now }, transactions };
+}
+
+/**
+ * M4: completing a month records it with the rule's planned amount, and skips every earlier
+ * month that fell due unpaid.
+ */
+export function planComplete(
+  snapshot: RuleSnapshot,
+  monthKey: MonthKey,
+  input: CompleteMonthInput,
+  ctx: PlanContext = planContext(),
+): RuleChangeSet {
+  const planned = plannedMonth(snapshot, monthKey);
+  const { version } = planned.occurrence;
+  const date = input.date ?? planned.occurrence.date;
+  const completed: Transaction = {
+    ...monthEntry(snapshot.group, planned, ctx),
+    title: input.title ?? snapshot.group.name,
+    statusKind: 'actual',
+    actualAmount: input.actualAmount ?? version.amount,
+    date,
+    monthKey: date.slice(0, 7),
+    year: Number(date.slice(0, 4)),
+    instrumentId: 'instrumentId' in input ? input.instrumentId : version.instrumentId,
+    notes: input.notes,
+  };
+  return withMonths(snapshot, [completed, ...skippedEntries(snapshot, ctx, monthKey)], ctx);
+}
+
+/** "Skip this month" — only that month, past or future. */
+export function planSkip(snapshot: RuleSnapshot, monthKey: MonthKey, ctx: PlanContext = planContext()): RuleChangeSet {
+  return withMonths(snapshot, [monthEntry(snapshot.group, plannedMonth(snapshot, monthKey), ctx)], ctx);
+}
 
 /** V1: the group and its first version. Throws RuleValidationError for invalid input. */
 export function planCreate(input: CreateRuleInput, ctx: PlanContext = planContext()): RuleChangeSet {
@@ -344,10 +462,17 @@ function planStatus(
 ): RuleChangeSet {
   const { group } = snapshot;
   if (!allowedFrom.includes(group.status)) throw new RuleValidationError(refusal);
-  return { expectedRevision: group.revision, group: { ...group, status, revision: group.revision + 1, updatedAt: ctx.now } };
+  return {
+    expectedRevision: group.revision,
+    group: { ...group, status, revision: group.revision + 1, updatedAt: ctx.now },
+    transactions: skippedEntries(snapshot, ctx),
+  };
 }
 
-/** G1/G3: status changes touch only the group — never a version. */
+/**
+ * G1/G3: status changes touch the group, never a version. Each first skips the months that
+ * fell due unpaid — for Resume, the ones missed while the rule was paused.
+ */
 export function planPause(snapshot: RuleSnapshot, ctx: PlanContext = planContext()): RuleChangeSet {
   return planStatus(snapshot, 'paused', ['active'], 'Only an active rule can be paused.', ctx);
 }

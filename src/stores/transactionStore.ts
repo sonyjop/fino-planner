@@ -17,6 +17,8 @@ interface TransactionState {
   update: (id: string, changes: UpdateTransactionInput) => Promise<void>;
   /** Completes a computed rule occurrence — the only way one becomes a stored row. */
   complete: (occurrence: Transaction, input: CompleteOccurrenceInput) => Promise<void>;
+  /** "Skip this month" on a computed rule occurrence. */
+  skip: (occurrence: Transaction) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
 
@@ -46,6 +48,11 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
 
   complete: async (occurrence, input) => {
     await OccurrenceService.complete(occurrence, input);
+    await get().loadMonth(get().year, get().month);
+  },
+
+  skip: async (occurrence) => {
+    await OccurrenceService.skip(occurrence);
     await get().loadMonth(get().year, get().month);
   },
 

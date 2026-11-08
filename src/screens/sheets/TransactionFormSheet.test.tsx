@@ -90,8 +90,9 @@ describe('TransactionFormSheet amounts', () => {
     fireEvent.change(within(sheet).getByLabelText('Due Date'), { target: { value: '2026-11-02' } });
     await userEvent.click(within(sheet).getByRole('button', { name: 'Mark completed' }));
 
-    await waitFor(async () => expect(await transactionRepository.getByRuleGroupId(rule.id)).toHaveLength(1));
-    const [stored] = await transactionRepository.getByRuleGroupId(rule.id);
+    const completed = async () => (await transactionRepository.getByRuleGroupId(rule.id)).filter((t) => t.statusKind === 'actual');
+    await waitFor(async () => expect(await completed()).toHaveLength(1));
+    const [stored] = await completed();
     expect(stored).toMatchObject({ monthKey: '2026-11', occurrenceMonthKey: '2026-10' });
   });
 });

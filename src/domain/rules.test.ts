@@ -4,11 +4,14 @@ import {
   earliestStart,
   nextDueDate,
   occurrenceFor,
+  missedMonths,
+  planComplete,
   planCreate,
   planDelete,
   planPause,
   planResume,
   planRevision,
+  planSkip,
   planStop,
   ruleStatus,
   RuleValidationError,
@@ -19,7 +22,7 @@ import {
 } from './rules';
 
 let seq = 0;
-const ctx: PlanContext = { now: '2026-11-07T10:00:00.000Z', newId: () => `id${++seq}` };
+const ctx: PlanContext = { now: '2026-11-02T10:00:00.000Z', today: '2026-11-02', newId: () => `id${++seq}` };
 
 const broadband: CreateRuleInput = {
   name: 'Broadband',
@@ -428,5 +431,108 @@ describe('status changes and delete (G1, G3, G4)', () => {
     expect(() => planDelete(recorded(rule, '2026-11'))).toThrow(
       new RuleValidationError("This rule has recorded months, so it can't be deleted. Stop it instead."),
     );
+  });
+});
+
+describe('skipped months (G3, M4)', () => {
+  const rent = () => create({ name: 'Rent', amount: 24000, dayOfMonth: 5, startDate: '2026-09-01' });
+  const on = (today: string): PlanContext => ({ ...ctx, today, now: `${today}T10:00:00.000Z` });
+  const summary = (change: RuleChangeSet) =>
+    (change.transactions ?? []).map((t) => `${t.occurrenceMonthKey} ${t.statusKind} ${t.plannedAmount}`).sort();
+
+  it('completing a month skips the earlier months that fell due unpaid, under the version that applied', () => {
+    const rule = rent();
+    const change = planComplete(rule, '2026-11', {}, ctx);
+    expect(summary(change)).toEqual(['2026-09 skipped 24000', '2026-10 skipped 24000', '2026-11 actual 24000']);
+    const september = change.transactions!.find((t) => t.occurrenceMonthKey === '2026-09')!;
+    expect(september).toMatchObject({
+      title: 'Rent',
+      date: '2026-09-05',
+      monthKey: '2026-09',
+      ruleId: rule.versions[0].id,
+      ruleGroupId: rule.group.id,
+    });
+    expect(september.actualAmount).toBeUndefined();
+    expect(september.instrumentId).toBeUndefined();
+    expect(change).toMatchObject({ expectedRevision: 1, group: { revision: 2 } });
+  });
+
+  it('records the completed month with the rule amount as planned and the given details', () => {
+    const change = planComplete(rent(), '2026-11', { actualAmount: 25000, date: '2026-11-07', notes: 'late' }, ctx);
+    expect(change.transactions!.find((t) => t.statusKind === 'actual')).toMatchObject({
+      plannedAmount: 24000,
+      actualAmount: 25000,
+      date: '2026-11-07',
+      monthKey: '2026-11',
+      occurrenceMonthKey: '2026-11',
+      notes: 'late',
+    });
+  });
+
+  it('paying ahead never skips a month that is not due yet', () => {
+    expect(summary(planComplete(rent(), '2026-12', {}, ctx))).toEqual([
+      '2026-09 skipped 24000',
+      '2026-10 skipped 24000',
+      '2026-12 actual 24000',
+    ]);
+  });
+
+  it('a month left unpaid after paying ahead is skipped by the next completion', () => {
+    const paidAhead = recorded(rent(), '2026-09', '2026-10', '2027-01');
+    expect(summary(planComplete(paidAhead, '2026-12', {}, on('2026-12-10')))).toEqual([
+      '2026-11 skipped 24000',
+      '2026-12 actual 24000',
+    ]);
+  });
+
+  it('a month due today is not skipped yet', () => {
+    const rule = recorded(rent(), '2026-09', '2026-10');
+    expect(summary(planComplete(rule, '2026-12', {}, on('2026-11-05')))).toEqual(['2026-12 actual 24000']);
+  });
+
+  it('each skipped month is linked to the version that applied that month', () => {
+    let rule = rent();
+    rule = revise(rule, { amount: 25000, startDate: '2026-12-01' });
+    const change = planComplete(rule, '2027-01', {}, on('2027-01-10'));
+    expect(summary(change)).toEqual([
+      '2026-09 skipped 24000',
+      '2026-10 skipped 24000',
+      '2026-11 skipped 24000',
+      '2026-12 skipped 25000',
+      '2027-01 actual 25000',
+    ]);
+    const december = change.transactions!.find((t) => t.occurrenceMonthKey === '2026-12')!;
+    expect(december.ruleId).toBe(rule.versions[1].id);
+  });
+
+  it('skipping by hand skips only that month, even a future one', () => {
+    expect(summary(planSkip(rent(), '2026-12', ctx))).toEqual(['2026-12 skipped 24000']);
+  });
+
+  it('refuses to complete or skip a month that already has an entry, or has nothing planned', () => {
+    const rule = recorded(rent(), '2026-11');
+    expect(() => planComplete(rule, '2026-11', {}, ctx)).toThrow(new RuleValidationError('This month of the rule is already recorded'));
+    expect(() => planSkip(rule, '2026-11', ctx)).toThrow(RuleValidationError);
+    expect(() => planComplete(rule, '2026-08', {}, ctx)).toThrow(new RuleValidationError('This month has nothing planned for the rule'));
+  });
+
+  it('pausing and stopping first skip every month that fell due unpaid', () => {
+    for (const plan of [planPause, planStop]) {
+      const change = plan(rent(), ctx);
+      expect(summary(change)).toEqual(['2026-09 skipped 24000', '2026-10 skipped 24000']);
+    }
+  });
+
+  it('resuming skips the months that fell due while the rule was paused', () => {
+    const rule = rent();
+    const paused = recorded(apply(rule, planPause(rule, ctx)), '2026-09', '2026-10');
+    const change = planResume(paused, on('2026-12-10'));
+    expect(change.group?.status).toBe('active');
+    expect(summary(change)).toEqual(['2026-11 skipped 24000', '2026-12 skipped 24000']);
+  });
+
+  it('missed months follow the schedule: a quarterly rule misses only its own months', () => {
+    const tax = create({ repeats: 'quarterly', monthOfYear: 1, dayOfMonth: 15, startDate: '2026-01-01' });
+    expect(missedMonths(tax, '2026-11-02').map((m) => m.monthKey)).toEqual(['2026-01', '2026-04', '2026-07', '2026-10']);
   });
 });

@@ -1,6 +1,10 @@
 import type { ISODateString, MonthKey, TransactionType } from './common';
 
-export type TransactionStatusKind = 'planned' | 'actual';
+/**
+ * 'skipped' — a rule month that fell due and was never paid, kept as a record (architecture.md
+ * §2.4 G3, §2.5 M4). It counts as planned, never as committed.
+ */
+export type TransactionStatusKind = 'planned' | 'actual' | 'skipped';
 
 export interface Transaction {
   id: string;

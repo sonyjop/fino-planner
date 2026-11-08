@@ -17,8 +17,9 @@ function committedAmount(tx: Transaction): number {
   return tx.statusKind === 'actual' ? (tx.actualAmount ?? 0) : 0;
 }
 
-/** What the row is expected to cost/bring in now: the real figure once completed, else the plan. */
+/** What the row is expected to cost/bring in now: the real figure once completed, nothing once skipped, else the plan. */
 export function effectiveAmount(tx: Transaction): number {
+  if (tx.statusKind === 'skipped') return 0;
   return tx.statusKind === 'actual' ? (tx.actualAmount ?? 0) : tx.plannedAmount;
 }
 

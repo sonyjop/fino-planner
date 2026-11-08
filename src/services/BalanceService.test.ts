@@ -37,6 +37,14 @@ describe('summarizeTransactions', () => {
     expect(summary.projectedBalance).toBe(120000 - 34250);
   });
 
+  it('a skipped month counts as planned, never as committed, and adds nothing to the projected balance', () => {
+    const summary = summarizeTransactions([tx({ type: 'expense', plannedAmount: 24000, statusKind: 'skipped' })]);
+    expect(summary.expenses).toEqual({ committed: 0, planned: 24000 });
+    expect(summary.projectedBalance).toBe(0);
+    const year = summarizeFiscalYear([tx({ type: 'expense', plannedAmount: 24000, statusKind: 'skipped' })], 2026);
+    expect(year.months.find((m) => m.monthKey === '2026-09')?.expense).toEqual({ planned: 24000, committed: 0 });
+  });
+
   it('returns zeros for an empty month', () => {
     expect(summarizeTransactions([])).toEqual({
       projectedBalance: 0,

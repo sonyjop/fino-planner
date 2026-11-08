@@ -266,9 +266,8 @@ Feature: Rule occurrences in Cashflow
     When I open the "Cashflow" tab
     Then "Plumber" is listed under Upcoming
 
-  # --- Skipped months (Build B) ---
+  # --- Skipped months ---
 
-  @build-b
   Scenario: Completing a month keeps earlier unpaid months as skipped
     When I go to November 2026
     And I tap the "Rent" row
@@ -281,7 +280,6 @@ Feature: Rule occurrences in Cashflow
     When I go to October 2026
     Then the "Rent" row shows "Skipped"
 
-  @build-b
   Scenario: Paying ahead never skips a month that isn't due yet
     Given I have completed the December 2026 occurrence of "Rent"
     When I go to November 2026
@@ -289,7 +287,6 @@ Feature: Rule occurrences in Cashflow
     When I go to October 2026
     Then the "Rent" row shows "Skipped"
 
-  @build-b
   Scenario: Skipping a month by hand
     When I open the "Cashflow" tab
     And I tap the "Rent" row
@@ -298,7 +295,6 @@ Feature: Rule occurrences in Cashflow
     And "Rent" is not listed under Upcoming
     And the "Rent" row shows "Skipped"
 
-  @build-b
   Scenario: Undoing a skip plans the month again
     Given I have skipped the November 2026 occurrence of "Rent"
     When I tap the completed "Rent" row
@@ -306,7 +302,6 @@ Feature: Rule occurrences in Cashflow
     Then "Rent" is listed under Upcoming
     And "Rent" is not listed under Completed
 
-  @build-b
   Scenario: A skipped month keeps the version that applied then
     Given I have completed the November 2026 occurrence of "Rent"
     And I have changed the amount of "Rent" to 25000 effective 1 December 2026
@@ -314,7 +309,6 @@ Feature: Rule occurrences in Cashflow
     And I tap the completed "Rent" row
     Then I see "From recurring rule: Rent · v1"
 
-  @build-b
   Scenario: Pausing keeps past unpaid months as skipped
     Given I have paused "Rent"
     When I go to October 2026
@@ -323,7 +317,6 @@ Feature: Rule occurrences in Cashflow
     Then "Rent" is not listed under Upcoming
     And "Rent" is not listed under Completed
 
-  @build-b
   Scenario: Resuming keeps the months missed while paused as skipped
     Given I have paused "Rent"
     And today is 10 December 2026
@@ -335,7 +328,6 @@ Feature: Rule occurrences in Cashflow
     When I go to January 2027
     Then "Rent" is listed under Upcoming
 
-  @build-b
   Scenario: Stopping keeps past unpaid months as skipped
     Given I have stopped "Rent"
     When I go to October 2026

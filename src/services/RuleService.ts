@@ -66,7 +66,7 @@ export const RuleService = {
       transactionRepository.getByRuleGroupId(ruleGroupId),
     ]);
     if (!group) throw new Error(`No rule found for group ${ruleGroupId}`);
-    const recordedMonths = [...new Set(recorded.flatMap((tx) => (tx.occurrenceMonthKey ? [tx.occurrenceMonthKey] : [])))];
+    const recordedMonths = [...new Set(recorded.flatMap((tx) => (tx.occurrenceMonthKey ? [tx.occurrenceMonthKey] : [])))].sort();
     return { group, versions, recordedMonths };
   },
 

@@ -20,3 +20,9 @@
   font-size: 0.8rem;
   color: var(--color-expense);
 }
+
+.note {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+}

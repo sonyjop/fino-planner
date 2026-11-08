@@ -403,6 +403,12 @@ export class App {
     await this.expectSheetClosed();
   }
 
+  async skipOccurrence(monthText: string, rule: string): Promise<void> {
+    await this.occurrence(monthText, rule);
+    await this.tap('Skip this month');
+    await this.expectSheetClosed();
+  }
+
   async completeTransaction(title: string, actual: string): Promise<void> {
     await (await this.row(title, 'Upcoming')).click();
     await this.choose('Status', 'Completed');

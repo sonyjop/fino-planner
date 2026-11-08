@@ -337,9 +337,11 @@ Feature: Recurring rule lifecycle
     Then I do not see "previous version"
 
   Scenario: Stopping a rule makes it read-only
+    # The rule starts after today, so stopping it records no skipped months and it can
+    # still be deleted.
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
-      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-11-03 |
     When I tap the "Rent" rule row
     And I tap "Stop rule"
     Then the "Rent" rule row shows status "Stopped"

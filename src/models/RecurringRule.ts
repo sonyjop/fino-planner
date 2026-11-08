@@ -1,4 +1,5 @@
 import type { ISODateString, MonthKey, TransactionType } from './common';
+import type { Transaction } from './Transaction';
 
 export type RuleCadence = 'monthly' | 'quarterly' | 'yearly';
 
@@ -60,7 +61,7 @@ export interface RuleSnapshot {
   group: RuleGroup;
   /** Ordered by version number. */
   versions: RuleVersion[];
-  /** Months with a stored transaction of this rule: completed, or completed and set back to planned. */
+  /** Months with a stored transaction of this rule: completed, skipped, or completed and set back to planned. */
   recordedMonths: MonthKey[];
 }
 
@@ -73,6 +74,8 @@ export interface RuleChangeSet {
   versions?: RuleVersion[];
   /** Removes the group and all its versions. */
   deleteGroupId?: string;
+  /** The rule's months written with it: a completed month and the months it skips (architecture.md §2.5 M4). */
+  transactions?: Transaction[];
 }
 
 /** One rule as the Rules screen lists it. */

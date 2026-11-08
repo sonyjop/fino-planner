@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { planCreate, planRevision, type PlanContext } from '../../../domain/rules';
 import type { RuleSnapshot } from '../../../models/RecurringRule';
 import { setUpTestDatabase } from '../../../test/dbTestUtils';
-import { ruleRepository } from '../..';
+import { ruleRepository, transactionRepository } from '../..';
+import type { Transaction } from '../../../models/Transaction';
 import { RuleConflictError } from '../../interfaces/RuleRepository';
 import { db } from '../db';
 
 setUpTestDatabase();
 
-const ctx: PlanContext = { now: '2026-11-07T10:00:00.000Z', newId: () => crypto.randomUUID() };
+const ctx: PlanContext = { now: '2026-11-07T10:00:00.000Z', today: '2026-11-07', newId: () => crypto.randomUUID() };
 
 async function createRule(): Promise<RuleSnapshot> {
   const change = planCreate(
@@ -72,6 +73,35 @@ describe('EncryptingRuleRepository', () => {
     const after = await snapshot(rule.group.id);
     expect(after.group.revision).toBe(2);
     expect(after.versions.map((v) => v.amount)).toEqual([24000, 25000]);
+  });
+
+  it('writes a rule’s transactions in the same commit, and none when the commit is refused', async () => {
+    const rule = await createRule();
+    const skipped = (month: string): Transaction => ({
+      id: `skip-${month}`,
+      title: 'Rent',
+      plannedAmount: 24000,
+      type: 'expense',
+      subCategoryId: 'rent',
+      date: `${month}-05`,
+      statusKind: 'skipped',
+      ruleId: rule.versions[0].id,
+      ruleGroupId: rule.group.id,
+      occurrenceMonthKey: month,
+      monthKey: month,
+      year: 2026,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    });
+    const bump = { ...rule.group, revision: 2 };
+
+    await ruleRepository.commit({ expectedRevision: 1, group: bump, transactions: [skipped('2026-09')] });
+    await expect(
+      ruleRepository.commit({ expectedRevision: 1, group: bump, transactions: [skipped('2026-10')] }),
+    ).rejects.toBeInstanceOf(RuleConflictError);
+
+    const stored = await transactionRepository.getByRuleGroupId(rule.group.id);
+    expect(stored.map((t) => [t.occurrenceMonthKey, t.statusKind, t.title])).toEqual([['2026-09', 'skipped', 'Rent']]);
   });
 
   it('refuses to create a rule over an existing one', async () => {

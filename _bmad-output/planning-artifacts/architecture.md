@@ -158,7 +158,7 @@ A **recorded month** is a month for which a stored transaction of the rule exist
 
 - **G1 — Status.** `active`, `paused` and `stopped` are stored and set by the user (Pause, Resume, Stop rule). **Inactive** is derived and never stored: the group's `endsOn` is before today. The status shown is Stopped, else Inactive, else Paused or Active.
 - **G2 — Identity is fixed.** Name, type and sub-category are set when the rule is created and never change. To change one, delete the rule while nothing is recorded, or stop it and add a new rule.
-- **G3 — Paused and stopped rules plan nothing**, in any month. Recorded months always stay. Resume returns a paused rule to active. Stopped is final, and the rule becomes read-only. *(Build B: pausing or stopping first records past-due unpaid months as skipped, and resuming records the months that fell due while paused as skipped.)*
+- **G3 — Paused and stopped rules plan nothing**, in any month. Recorded months always stay. Resume returns a paused rule to active. Stopped is final, and the rule becomes read-only. Pausing or stopping first records the months that fell due unpaid as skipped, and resuming records the months that fell due while paused as skipped (§2.5 M4).
 - **G4 — Delete** removes the group and every version. It is allowed only while the rule has no recorded months; after that, the rule can only be stopped.
 
 **Versions**
@@ -203,7 +203,7 @@ Behaviour is specified in `features/recurring-rules-materialization.feature`.
 1. **M1 —** If the group is paused or stopped, or the month doesn't overlap `startsOn`–`endsOn`, there is nothing. This is decided from the group alone, without reading versions. If the month is recorded, the stored entry stands instead of any computed one (see the merge below).
 2. **M2 —** A version applies to the month when it isn't `replaced`, its schedule falls in that month, it starts on or before the month's last day, and its due date that month is on or before its end date. So a version applies to the month it starts in even when its due day comes before its start date: a rule created on 7 November for the 1st plans 1 November.
 3. **M3 —** If several versions apply, the newest wins. The occurrence falls on its due date (the day clamped to the month's length), with `plannedAmount` = its amount, `instrumentId` = its default instrument, `ruleId` = its id, its `ruleGroupId`, and `occurrenceMonthKey` = the month. Its synthetic id, `virtual:<ruleId>:<monthKey>`, is never written.
-4. **M4 (Build B) —** Completing a month records earlier months of the same rule as skipped when they are past due and still unpaid, back to the last recorded month or the rule's start, each linked to the version that applied that month. A month can also be skipped by hand, and a skip is undone by deleting it.
+4. **M4 —** A *missed month* is a month of the rule, worked out as if the rule were active, whose due date is before today and that has no entry. Completing a month records every earlier missed month as `skipped`, from the rule's start (so a month left unpaid after paying ahead is caught too), each linked to the version that applied that month, with that version's amount as planned and no actual. "Skip this month" skips only that month, past or future; a skip is undone by deleting it. Pause, stop and resume first skip every missed month (G3). Completing or skipping a month that already has an entry is refused. All of it is written with the rule in one `commit`, which bumps the group's revision. A skipped month is listed under Completed at ₹0 and counts as planned, never as committed.
 
 **Next due** is the first occurrence on or after today whose month isn't recorded. **Last executed** is the newest date among the rule's completed months.
 
@@ -355,7 +355,7 @@ interface RuleChangeSet {
   group?: RuleGroup;             // written with revision + 1
   versions?: RuleVersion[];      // new versions, and existing ones with a new end date or state
   deleteGroupId?: string;        // removes the group and all its versions
-  transactions?: Transaction[];  // Build B: skipped months, written in the same transaction
+  transactions?: Transaction[];  // the rule's months: a completed month and the months it skips (§2.5 M4)
 }
 // MetadataRepository follows the plain read/write shape.
 ```
@@ -517,7 +517,7 @@ None outstanding.
 4. ✅ Local login confirmed as gate + encrypt-at-rest, alphanumeric passphrase (§8).
 5. ✅ Master Data (2026-10-01): status is fixed in code (no labels); transactions/rules store the sub-category and optional instrument only, with parents derived; archive-never-delete once used; type is independent of category; payment modes are fixed and system-defined, with user-managed instruments; payment info is descriptive only (no balances) in v1; no custom groups.
 6. ✅ Recurring rules redesigned (2026-11-08, §2.4–2.5), after manual testing found version selection broken: a group with a stored status and a derived Inactive; fixed name, type and sub-category; exclusive version date ranges; replaced versions; the earliest start after the last recorded month; each month follows the newest applicable version; all-or-nothing saves. Built as **Build A**.
-7. ⏳ **Build B**, specified before it starts: skipped months (§2.4 G3, §2.5 M4) and paying one transaction with several instruments.
+7. ✅ **Build B1**, skipped months (§2.4 G3, §2.5 M4), built 2026-11-08. ⏳ **Build B2**, paying one transaction with several instruments, specified by the remaining `@build-b` scenarios.
 
 ---
 

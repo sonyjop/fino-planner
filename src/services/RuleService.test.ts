@@ -68,7 +68,8 @@ describe('RuleService', () => {
     const group = await RuleService.create(rent);
     await complete(group.id, 2026, 11);
     const snapshot = await RuleService.get(group.id);
-    expect(snapshot.recordedMonths).toEqual(['2026-11']);
+    // Completing November also records the unpaid September and October as skipped.
+    expect(snapshot.recordedMonths).toEqual(['2026-09', '2026-10', '2026-11']);
     const outcome = await RuleService.revise(group.id, { ...rent, amount: 25000, startDate: '2026-11-01' });
     expect(outcome).toEqual({ kind: 'refused', reason: 'Choose a start date on or after 01 Dec 2026.', earliestStart: '2026-12-01' });
     expect((await RuleService.get(group.id)).versions).toHaveLength(1);
