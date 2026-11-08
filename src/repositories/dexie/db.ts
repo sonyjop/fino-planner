@@ -3,7 +3,8 @@ import { APP_SLUG } from '../../config/app';
 import type { MetadataGroup } from '../../models/MetadataGroup';
 import type {
   StoredFiscalYearSummaryRecord,
-  StoredRuleRecord,
+  StoredRuleGroupRecord,
+  StoredRuleVersionRecord,
   StoredTransactionRecord,
 } from './StoredRecords';
 
@@ -29,7 +30,8 @@ export interface AuthConfigRecord {
 
 class FinoPlannerDB extends Dexie {
   transactions!: Table<StoredTransactionRecord, string>;
-  rules!: Table<StoredRuleRecord, string>;
+  ruleGroups!: Table<StoredRuleGroupRecord, string>;
+  ruleVersions!: Table<StoredRuleVersionRecord, string>;
   metadataGroups!: Table<MetadataGroup, string>;
   syncOutbox!: Table<SyncOutboxEntry, number>;
   monthCacheMeta!: Table<MonthCacheMetaRecord, string>;
@@ -60,6 +62,13 @@ class FinoPlannerDB extends Dexie {
     // completed row's date now sits (architecture.md §2.5). Index addition only.
     this.version(4).stores({
       transactions: 'id, monthKey, year, ruleId, ruleGroupId, occurrenceMonthKey, subCategoryId, statusKind, updatedAt',
+    });
+    // A rule becomes a group plus versions (architecture.md §2.4). The old `rules` table is
+    // dropped — the app starts from a clean database, so there is no data upgrade.
+    this.version(5).stores({
+      rules: null,
+      ruleGroups: 'id, status, updatedAt',
+      ruleVersions: 'id, ruleGroupId, [ruleGroupId+version], state, startDate',
     });
   }
 }

@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach } from 'vitest';
 import { db } from '../repositories/dexie/db';
 import { cryptoService } from '../services/CryptoService';
+import { MetadataService } from '../services/MetadataService';
 
 /**
  * Call at the top of a service-layer test file (before any `describe`). Unlocks
@@ -17,7 +18,8 @@ export function setUpTestDatabase(): void {
   beforeEach(async () => {
     await Promise.all([
       db.transactions.clear(),
-      db.rules.clear(),
+      db.ruleGroups.clear(),
+      db.ruleVersions.clear(),
       db.metadataGroups.clear(),
       db.syncOutbox.clear(),
       db.monthCacheMeta.clear(),
@@ -25,4 +27,29 @@ export function setUpTestDatabase(): void {
       db.fySummaries.clear(),
     ]);
   });
+}
+
+/**
+ * Seeds the starter Master Data and returns a lookup of leaf ids by label ("House Rent",
+ * "Cash"). Rules only accept sub-categories and instruments that exist (architecture.md
+ * §2.4 V8). `instrument(mode, label)` adds a card or UPI handle under a payment mode.
+ */
+export async function seedMasterData(): Promise<{
+  leaf: (label: string) => string;
+  instrument: (mode: string, label: string) => Promise<string>;
+}> {
+  await MetadataService.ensureSeeded();
+  const groups = await MetadataService.list();
+  return {
+    leaf: (label) => {
+      const item = groups.flatMap((g) => g.items).find((i) => i.label === label);
+      if (!item) throw new Error(`No Master Data item "${label}"`);
+      return item.id;
+    },
+    instrument: async (mode, label) => {
+      const group = groups.find((g) => g.name === mode)!;
+      const updated = await MetadataService.addItem(group.id, { label });
+      return updated.items.find((i) => i.label === label)!.id;
+    },
+  };
 }

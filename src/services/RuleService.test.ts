@@ -1,159 +1,134 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setUpTestDatabase } from '../test/dbTestUtils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RuleValidationError } from '../domain/rules';
+import type { RuleSummary } from '../models/RecurringRule';
+import { ruleRepository } from '../repositories';
+import { seedMasterData, setUpTestDatabase } from '../test/dbTestUtils';
+import { OccurrenceService } from './OccurrenceService';
+import { RuleEngineService } from './RuleEngineService';
 import { RuleService, type CreateRuleInput } from './RuleService';
 
 setUpTestDatabase();
 
-const baseRule: CreateRuleInput = {
-  name: 'Netflix',
-  type: 'expense',
-  subCategoryId: 'cat-lifestyle',
-  amount: 649,
-  repeats: 'monthly',
-  dayOfMonth: 5,
-  startDate: '2026-09-01',
-};
+let rent: CreateRuleInput;
+
+beforeEach(async () => {
+  vi.useRealTimers();
+  const { leaf } = await seedMasterData();
+  rent = {
+    name: 'Rent',
+    type: 'expense',
+    subCategoryId: leaf('House Rent'),
+    amount: 24000,
+    repeats: 'monthly',
+    dayOfMonth: 5,
+    startDate: '2026-09-01',
+  };
+});
+
+async function summary(groupId: string): Promise<RuleSummary> {
+  return (await RuleService.list()).find((r) => r.group.id === groupId)!;
+}
+
+async function complete(groupId: string, year: number, month: number): Promise<void> {
+  const [occurrence] = (await RuleEngineService.getPlannedForMonth(year, month)).filter((t) => t.ruleGroupId === groupId);
+  await OccurrenceService.complete(occurrence, {});
+}
 
 describe('RuleService', () => {
-  it('creates a rule as version 1, active', async () => {
-    const rule = await RuleService.create(baseRule);
-    expect(rule.version).toBe(1);
-    expect(rule.status).toBe('active');
+  it('creates a rule as an active group with v1', async () => {
+    const group = await RuleService.create(rent);
+    const listed = await summary(group.id);
+    expect(listed.status).toBe('active');
+    expect(listed.latest).toMatchObject({ version: 1, amount: 24000, startDate: '2026-09-01' });
   });
 
-  it('revising content creates a new version and deprecates the old row', async () => {
-    const v1 = await RuleService.create(baseRule);
-    const v2 = await RuleService.revise(v1.ruleGroupId, { amount: 699, effectiveFrom: '2026-10-01' });
-
-    expect(v2.version).toBe(2);
-    expect(v2.ruleGroupId).toBe(v1.ruleGroupId);
-    expect(v2.status).toBe('active'); // inherited from v1's pre-supersede status
-
-    const history = await RuleService.getHistory(v1.ruleGroupId);
-    expect(history).toHaveLength(2);
-    const oldVersion = history.find((r) => r.id === v1.id)!;
-    expect(oldVersion.status).toBe('deprecated');
-    expect(oldVersion.effectiveTo).toBe('2026-10-01');
+  it('refuses a sub-category that does not exist', async () => {
+    await expect(RuleService.create({ ...rent, subCategoryId: 'nope' })).rejects.toBeInstanceOf(RuleValidationError);
   });
 
-  it('pausing a rule mutates status in place — no new version created', async () => {
-    const v1 = await RuleService.create(baseRule);
-    await RuleService.setStatus(v1.ruleGroupId, 'paused');
-
-    const history = await RuleService.getHistory(v1.ruleGroupId);
-    expect(history).toHaveLength(1); // still one row
-    expect(history[0].id).toBe(v1.id); // same row
-    expect(history[0].version).toBe(1); // version unchanged
-    expect(history[0].status).toBe('paused');
+  it('keeping the start date corrects the version; the old one shows as replaced', async () => {
+    const group = await RuleService.create(rent);
+    const outcome = await RuleService.revise(group.id, { ...rent, amount: 24500 });
+    expect(outcome).toMatchObject({ kind: 'saved', version: { version: 2, state: 'latest', startDate: '2026-09-01' } });
+    const { versions } = await RuleService.get(group.id);
+    expect(versions.map((v) => v.state)).toEqual(['replaced', 'latest']);
   });
 
-  it('a content edit after pausing carries the paused status forward, and deprecates the old row anyway', async () => {
-    const v1 = await RuleService.create(baseRule);
-    await RuleService.setStatus(v1.ruleGroupId, 'paused');
-    const v2 = await RuleService.revise(v1.ruleGroupId, { amount: 699 });
-
-    expect(v2.status).toBe('paused'); // inherited, not reset to active
-
-    const history = await RuleService.getHistory(v1.ruleGroupId);
-    const oldRow = history.find((r) => r.version === 1)!;
-    expect(oldRow.status).toBe('deprecated'); // force-deprecated regardless of its 'paused' status
+  it('a later start date starts a new version and ends the previous one the day before', async () => {
+    const group = await RuleService.create(rent);
+    await RuleService.revise(group.id, { ...rent, amount: 25000, startDate: '2026-12-01' });
+    const { versions } = await RuleService.get(group.id);
+    expect(versions.map((v) => [v.version, v.state, v.endDate])).toEqual([
+      [1, 'old', '2026-11-30'],
+      [2, 'latest', undefined],
+    ]);
   });
 
-  it('changing the name spins off a new lineage, inherits status, and cancels the old lineage', async () => {
-    const v1 = await RuleService.create(baseRule);
-    await RuleService.setStatus(v1.ruleGroupId, 'paused');
-
-    const newLineage = await RuleService.revise(v1.ruleGroupId, { name: 'Netflix Premium' });
-
-    expect(newLineage.ruleGroupId).not.toBe(v1.ruleGroupId);
-    expect(newLineage.version).toBe(1);
-    expect(newLineage.status).toBe('paused'); // inherited pre-supersede status
-
-    const oldLineageHistory = await RuleService.getHistory(v1.ruleGroupId);
-    expect(oldLineageHistory).toHaveLength(1); // content untouched, just status flipped
-    expect(oldLineageHistory[0].status).toBe('cancelled');
+  it('refuses a start date in a recorded month and reports the earliest allowed date', async () => {
+    const group = await RuleService.create(rent);
+    await complete(group.id, 2026, 11);
+    const snapshot = await RuleService.get(group.id);
+    expect(snapshot.recordedMonths).toEqual(['2026-11']);
+    const outcome = await RuleService.revise(group.id, { ...rent, amount: 25000, startDate: '2026-11-01' });
+    expect(outcome).toEqual({ kind: 'refused', reason: 'Choose a start date on or after 01 Dec 2026.', earliestStart: '2026-12-01' });
+    expect((await RuleService.get(group.id)).versions).toHaveLength(1);
   });
 
-  it('list() surfaces only the latest version per lineage', async () => {
-    const v1 = await RuleService.create(baseRule);
-    await RuleService.revise(v1.ruleGroupId, { amount: 699 });
-
-    const list = await RuleService.list();
-    const forThisGroup = list.filter((r) => r.ruleGroupId === v1.ruleGroupId);
-    expect(forThisGroup).toHaveLength(1);
-    expect(forThisGroup[0].version).toBe(2);
+  it('a save with no changes writes nothing', async () => {
+    const group = await RuleService.create(rent);
+    expect(await RuleService.revise(group.id, rent)).toEqual({ kind: 'unchanged' });
+    expect((await RuleService.get(group.id)).group.revision).toBe(1);
   });
 
-  it('creates a quarterly rule with a start month', async () => {
-    const rule = await RuleService.create({
-      ...baseRule,
-      repeats: 'quarterly',
-      monthOfYear: 1, // Jan start -> Jan/Apr/Jul/Oct
-      dayOfMonth: 10,
-    });
-    expect(rule.repeats).toBe('quarterly');
-    expect(rule.monthOfYear).toBe(1);
+  it('pause and resume change the status only — no version is created', async () => {
+    const group = await RuleService.create(rent);
+    await RuleService.pause(group.id);
+    expect((await summary(group.id)).status).toBe('paused');
+    await RuleService.resume(group.id);
+    const listed = await summary(group.id);
+    expect(listed.status).toBe('active');
+    expect((await RuleService.get(group.id)).versions).toHaveLength(1);
   });
 
-  describe('expiry (rule-usecase.xt A/B)', () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it('list() stamps a rule as expired once today passes its endDate', async () => {
-      const rule = await RuleService.create({ ...baseRule, endDate: '2026-09-30' });
-
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 9, 15)); // 15 Oct 2026 — past the end date
-
-      const list = await RuleService.list();
-      const found = list.find((r) => r.ruleGroupId === rule.ruleGroupId)!;
-      expect(found.status).toBe('expired');
-
-      // Stamped for real, not just returned in-memory — a fresh read confirms it stuck.
-      vi.useRealTimers();
-      const history = await RuleService.getHistory(rule.ruleGroupId);
-      expect(history[0].status).toBe('expired');
-    });
-
-    it('does not touch a rule whose endDate has not passed yet', async () => {
-      const rule = await RuleService.create({ ...baseRule, endDate: '2026-12-31' });
-
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 9, 15));
-
-      const list = await RuleService.list();
-      const found = list.find((r) => r.ruleGroupId === rule.ruleGroupId)!;
-      expect(found.status).toBe('active');
-    });
-
-    it('never-ending rules (no endDate) never expire', async () => {
-      const rule = await RuleService.create(baseRule); // no endDate
-
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(2030, 0, 1));
-
-      const list = await RuleService.list();
-      const found = list.find((r) => r.ruleGroupId === rule.ruleGroupId)!;
-      expect(found.status).toBe('active');
-    });
+  it('a new version keeps the rule’s status', async () => {
+    const group = await RuleService.create(rent);
+    await RuleService.pause(group.id);
+    await RuleService.revise(group.id, { ...rent, amount: 25000, startDate: '2026-12-01' });
+    expect((await summary(group.id)).status).toBe('paused');
   });
 
-  describe('sub-category and instrument (master-data.feature)', () => {
-    it('changing the sub-category starts a new rule; the old lineage is cancelled', async () => {
-      const v1 = await RuleService.create(baseRule);
-      const next = await RuleService.revise(v1.ruleGroupId, { subCategoryId: 'sub-other', effectiveFrom: '2026-10-01' });
-      expect(next.ruleGroupId).not.toBe(v1.ruleGroupId);
-      expect(next.version).toBe(1);
-      expect((await RuleService.getVersion(v1.id))?.status).toBe('cancelled');
-    });
+  it('a stopped rule is read-only', async () => {
+    const group = await RuleService.create(rent);
+    await RuleService.stop(group.id);
+    expect((await summary(group.id)).status).toBe('stopped');
+    expect(await RuleService.revise(group.id, { ...rent, amount: 25000 })).toMatchObject({ kind: 'refused' });
+    await expect(RuleService.resume(group.id)).rejects.toBeInstanceOf(RuleValidationError);
+  });
 
-    it('changing only the instrument is a new version of the same rule', async () => {
-      const v1 = await RuleService.create({ ...baseRule, instrumentId: 'card-a' });
-      const v2 = await RuleService.revise(v1.ruleGroupId, { instrumentId: 'card-b', effectiveFrom: '2026-10-01' });
-      expect(v2.ruleGroupId).toBe(v1.ruleGroupId);
-      expect(v2.version).toBe(2);
-      expect(v2.instrumentId).toBe('card-b');
-    });
+  it('deletes a rule with nothing recorded, and refuses once a month is recorded', async () => {
+    const gone = await RuleService.create(rent);
+    await RuleService.delete(gone.id);
+    expect(await RuleService.list()).toEqual([]);
+
+    const kept = await RuleService.create(rent);
+    await complete(kept.id, 2026, 10);
+    await expect(RuleService.delete(kept.id)).rejects.toThrow("This rule has recorded months, so it can't be deleted. Stop it instead.");
+  });
+
+  it('list() shows a rule past its end date as inactive without writing anything', async () => {
+    const group = await RuleService.create({ ...rent, startDate: '2026-06-01', endDate: '2026-10-31' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-07T10:00:00'));
+    expect((await summary(group.id)).status).toBe('inactive');
+    vi.useRealTimers();
+    expect((await ruleRepository.getGroup(group.id))?.revision).toBe(1);
+  });
+
+  it('list() returns one summary per rule — its latest version only', async () => {
+    const group = await RuleService.create(rent);
+    await RuleService.revise(group.id, { ...rent, amount: 25000, startDate: '2026-12-01' });
+    const rules = await RuleService.list();
+    expect(rules).toHaveLength(1);
+    expect(rules[0].latest.version).toBe(2);
   });
 });

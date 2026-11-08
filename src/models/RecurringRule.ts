@@ -1,54 +1,83 @@
-import type { ISODateString, TransactionType } from './common';
+import type { ISODateString, MonthKey, TransactionType } from './common';
 
 export type RuleCadence = 'monthly' | 'quarterly' | 'yearly';
 
-/**
- * - active — normal; contributes computed planned occurrences going forward.
- * - paused — user-suspended; contributes nothing until resumed. In-place status mutation.
- * - cancelled — user-cancelled, OR the automatic terminal state of a lineage's row after a
- *   chain-break (name/category/type change) spins off a replacement. In-place mutation either way.
- * - deprecated — automatic: this version was superseded by a newer one in the same lineage.
- *   Still contributes occurrences for any "gap" months its [effectiveFrom, effectiveTo) window
- *   covers that the newer version doesn't reach yet.
- * - expired — automatic: today has passed this rule's own configured `endDate`. Informational —
- *   the endDate itself already bounds which months produce an occurrence (see RuleEngineService),
- *   so this status doesn't need to gate anything further; RuleService.list() stamps it in place
- *   the first time it notices, rather than computing it fresh each time (rule-usecase.xt: "let
- *   expired be stored").
- */
-export type RuleStatus = 'active' | 'paused' | 'cancelled' | 'deprecated' | 'expired';
+/** Stored on the group and set by the user: Pause, Resume, Stop rule (architecture.md §2.4 G1). */
+export type RuleGroupStatus = 'active' | 'paused' | 'stopped';
+
+/** What the app shows: the stored status, or 'inactive' once the rule's end date has passed. */
+export type RuleStatus = RuleGroupStatus | 'inactive';
+
+/** Exactly one 'latest' per group. A 'replaced' version applies to no day — it is history only. */
+export type RuleVersionState = 'latest' | 'old' | 'replaced';
 
 /**
- * Rules are immutable and versioned. Every content edit produces a new row:
- * - amount / schedule changing -> a new version, same ruleGroupId, old row -> 'deprecated'
- * - name / subCategoryId / type changing -> a brand-new ruleGroupId (chain break), old row -> 'cancelled'
- *
- * Status (active/paused/cancelled) is the one exception — it mutates in place, never versions
- * (see RuleRepository.updateStatus). RuleRepository's `save` is otherwise insert-only.
+ * What a rule is and whether it runs (architecture.md §2.4). Name, type and sub-category are
+ * fixed at creation. `startsOn`/`endsOn` are the rule's overall range, kept in step with the
+ * versions so a month outside it is ruled out without reading versions. `revision` guards
+ * against two saves at once: every save expects the revision it was planned from.
  */
-export interface RecurringRule {
-  id: string; // unique per version
-  ruleGroupId: string; // stable across versions in one lineage
-  version: number; // 1-based within the group
-  effectiveFrom: ISODateString;
-  effectiveTo?: ISODateString; // exclusive; set once superseded within the same lineage
-  supersedesId?: string; // previous version's id, same group
-
-  name: string; // chain-breaking if changed
-  description?: string; // cosmetic — non-breaking
-  type: TransactionType; // chain-breaking if changed
-  subCategoryId: string; // chain-breaking if changed ("tag"); category derived
-  instrumentId?: string; // versions, doesn't break chain; pre-fills completed occurrences
-
-  amount: number; // versions, doesn't break chain
-  repeats: RuleCadence;
-  dayOfMonth?: number; // for 'monthly' and 'quarterly'
-  monthOfYear?: number; // 'yearly': the month it fires in. 'quarterly': the start month (fires every 3rd month from here)
-  startDate: ISODateString;
-  /** Undefined = never-ending. Bounds which months produce an occurrence (rule-usecase.xt B). */
-  endDate?: ISODateString;
-  status: RuleStatus; // versions, doesn't break chain
-
+export interface RuleGroup {
+  id: string;
+  name: string;
+  type: TransactionType;
+  /** -> MetadataItem.id under a 'category' group. The category itself is derived. */
+  subCategoryId: string;
+  status: RuleGroupStatus;
+  startsOn: ISODateString;
+  /** Undefined = never ending. */
+  endsOn?: ISODateString;
+  revision: number;
   createdAt: ISODateString;
   updatedAt: ISODateString;
+}
+
+/** The terms of a rule over one inclusive date range. Versions of a group never overlap. */
+export interface RuleVersion {
+  /** What a recorded month's `ruleId` points at. */
+  id: string;
+  ruleGroupId: string;
+  /** 1, 2, 3… unique and consecutive within the group, never reused. */
+  version: number;
+  state: RuleVersionState;
+  /** First day in force, inclusive. */
+  startDate: ISODateString;
+  /** Last day in force, inclusive. Undefined = open-ended. */
+  endDate?: ISODateString;
+  amount: number;
+  /** Default instrument, pre-filled when a month is completed. */
+  instrumentId?: string;
+  repeats: RuleCadence;
+  /** 1–31, clamped to the month's last day. */
+  dayOfMonth: number;
+  /** 'yearly': the month it fires in. 'quarterly': the first month of the cycle. */
+  monthOfYear?: number;
+  createdAt: ISODateString;
+}
+
+/** One group with everything the rule logic needs to decide about it (src/domain/rules.ts). */
+export interface RuleSnapshot {
+  group: RuleGroup;
+  /** Ordered by version number. */
+  versions: RuleVersion[];
+  /** Months with a stored transaction of this rule: completed, or completed and set back to planned. */
+  recordedMonths: MonthKey[];
+}
+
+/** Everything one save writes, committed in one database transaction (architecture.md §5). */
+export interface RuleChangeSet {
+  /** The revision the change was planned from; absent when creating. */
+  expectedRevision?: number;
+  group?: RuleGroup;
+  /** New versions, and existing ones with a new end date or state. */
+  versions?: RuleVersion[];
+  /** Removes the group and all its versions. */
+  deleteGroupId?: string;
+}
+
+/** One rule as the Rules screen lists it. */
+export interface RuleSummary {
+  group: RuleGroup;
+  latest: RuleVersion;
+  status: RuleStatus;
 }

@@ -1,187 +1,114 @@
-import type { TransactionType } from '../models/common';
-import type { RecurringRule, RuleCadence, RuleStatus } from '../models/RecurringRule';
-import { ruleRepository } from '../repositories';
-import { createId } from '../utils/id';
+import {
+  latestVersion,
+  planContext,
+  planCreate,
+  planDelete,
+  planPause,
+  planResume,
+  planRevision,
+  planStop,
+  ruleStatus,
+  RuleValidationError,
+  type CreateRuleInput,
+  type PlanContext,
+  type ReviseRuleInput,
+} from '../domain/rules';
+import type { RuleChangeSet, RuleGroup, RuleSnapshot, RuleSummary, RuleVersion } from '../models/RecurringRule';
+import { ruleRepository, transactionRepository } from '../repositories';
 import { todayDateString } from '../utils/date';
 import { domainEvents } from './domainEvents';
 import { MetadataService } from './MetadataService';
 
-export interface CreateRuleInput {
-  name: string;
-  description?: string;
-  type: TransactionType;
-  subCategoryId: string;
-  instrumentId?: string;
-  amount: number;
-  repeats: RuleCadence;
-  dayOfMonth?: number;
-  monthOfYear?: number;
-  startDate: string;
-  /** Undefined = never-ending (rule-usecase.xt B). */
-  endDate?: string;
+export type { CreateRuleInput, ReviseRuleInput };
+
+export type RevisionOutcome =
+  | { kind: 'unchanged' }
+  | { kind: 'refused'; reason: string; earliestStart?: string }
+  | { kind: 'saved'; version: RuleVersion };
+
+/** Plans are checked against what Master Data holds, archived entries included (V8). */
+async function context(): Promise<PlanContext> {
+  const known = new Set((await MetadataService.list()).flatMap((group) => group.items.map((item) => item.id)));
+  return planContext((id) => known.has(id));
+}
+
+// Master Data is stamped first: if the commit is then refused, an entry is merely marked used
+// (archived rather than deleted later) — never a saved rule pointing at a deletable entry.
+async function commit(change: RuleChangeSet, usedIds: (string | undefined)[] = []): Promise<void> {
+  await MetadataService.markUsed(usedIds);
+  await ruleRepository.commit(change);
+  await domainEvents.emit({ type: 'rulesChanged' });
 }
 
 /**
- * Content only — status is never part of a revision (rule-usecase.xt #2 lists only amount/
- * date/frequency as version-triggering). Use RuleService.setStatus for status.
+ * Loads rules, asks src/domain/rules.ts what a save means, and commits the result. Holds no
+ * rule logic of its own (architecture.md §2.4).
  */
-export interface ReviseRuleInput {
-  name?: string;
-  description?: string;
-  type?: TransactionType;
-  subCategoryId?: string;
-  instrumentId?: string;
-  amount?: number;
-  repeats?: RuleCadence;
-  dayOfMonth?: number;
-  monthOfYear?: number;
-  endDate?: string;
-  /** Defaults to today — when the revised version starts applying. */
-  effectiveFrom?: string;
-}
-
-/** architecture.md §2.4 — changing any of these starts a new lineage instead of a new version. */
-const CHAIN_BREAKING_FIELDS = ['name', 'subCategoryId', 'type'] as const;
-
-/** Only these can still transition to 'expired' — cancelled/deprecated/expired are already terminal for this purpose. */
-const EXPIRABLE_STATUSES: RuleStatus[] = ['active', 'paused'];
-
-function nowIso(): string {
-  return new Date().toISOString();
-}
-
 export const RuleService = {
-  /**
-   * Latest version per lineage — what the Rules screen lists, and what materialization
-   * treats as "the rules to consider". Lazily stamps 'expired' onto anything whose endDate
-   * has passed (rule-usecase.xt: "let expired be stored") before returning.
-   */
-  async list(): Promise<RecurringRule[]> {
-    const all = await ruleRepository.getAll();
-    const latestByGroup = new Map<string, RecurringRule>();
-    for (const rule of all) {
-      const current = latestByGroup.get(rule.ruleGroupId);
-      if (!current || rule.version > current.version) {
-        latestByGroup.set(rule.ruleGroupId, rule);
-      }
-    }
-
+  /** One summary per rule: the group, its latest version and its status. Read-only. */
+  async list(): Promise<RuleSummary[]> {
+    const [groups, versions] = await Promise.all([ruleRepository.getGroups(), ruleRepository.getAllVersions()]);
     const today = todayDateString();
-    const latest = [...latestByGroup.values()];
-    await Promise.all(
-      latest
-        .filter((rule) => EXPIRABLE_STATUSES.includes(rule.status) && rule.endDate && rule.endDate < today)
-        .map(async (rule) => {
-          await ruleRepository.updateStatus(rule.id, 'expired');
-          rule.status = 'expired'; // reflect immediately in what we're about to return
-        }),
-    );
-    return latest;
+    return groups
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((group) => ({
+        group,
+        latest: latestVersion(versions.filter((v) => v.ruleGroupId === group.id)),
+        status: ruleStatus(group, today),
+      }));
   },
 
-  /** Full version history for one lineage, ordered oldest first. */
-  async getHistory(ruleGroupId: string): Promise<RecurringRule[]> {
-    return ruleRepository.getByRuleGroupId(ruleGroupId);
+  /** One rule with its versions and recorded months — what the rule sheet and every save work from. */
+  async get(ruleGroupId: string): Promise<RuleSnapshot> {
+    const [group, versions, recorded] = await Promise.all([
+      ruleRepository.getGroup(ruleGroupId),
+      ruleRepository.getVersions(ruleGroupId),
+      transactionRepository.getByRuleGroupId(ruleGroupId),
+    ]);
+    if (!group) throw new Error(`No rule found for group ${ruleGroupId}`);
+    const recordedMonths = [...new Set(recorded.flatMap((tx) => (tx.occurrenceMonthKey ? [tx.occurrenceMonthKey] : [])))];
+    return { group, versions, recordedMonths };
   },
 
-  /** One exact version by id — used to trace a materialized transaction back to what produced it. */
-  async getVersion(ruleId: string): Promise<RecurringRule | undefined> {
-    return ruleRepository.getById(ruleId);
+  async getGroup(ruleGroupId: string): Promise<RuleGroup | undefined> {
+    return ruleRepository.getGroup(ruleGroupId);
   },
 
-  async create(input: CreateRuleInput): Promise<RecurringRule> {
-    const now = nowIso();
-    const rule: RecurringRule = {
-      id: createId(),
-      ruleGroupId: createId(),
-      version: 1,
-      effectiveFrom: input.startDate,
-      name: input.name,
-      description: input.description,
-      type: input.type,
-      subCategoryId: input.subCategoryId,
-      instrumentId: input.instrumentId,
-      amount: input.amount,
-      repeats: input.repeats,
-      dayOfMonth: input.dayOfMonth,
-      monthOfYear: input.monthOfYear,
-      startDate: input.startDate,
-      endDate: input.endDate,
-      status: 'active',
-      createdAt: now,
-      updatedAt: now,
-    };
-    await ruleRepository.save(rule);
-    await MetadataService.markUsed([rule.subCategoryId, rule.instrumentId]);
-    await domainEvents.emit({ type: 'rulesChanged' });
-    return rule;
+  /** One exact version by id — what a recorded month was recorded under. */
+  async getVersion(ruleId: string): Promise<RuleVersion | undefined> {
+    return ruleRepository.getVersion(ruleId);
   },
 
-  /**
-   * Content edit (§2.4): identity fields (name/subCategoryId/type) changing starts a new
-   * lineage; anything else (amount, schedule) creates the next version in the same one.
-   * The row being superseded is automatically force-set to a status regardless of what it
-   * was — 'deprecated' for an in-lineage version bump, 'cancelled' for a chain-break
-   * (rule-usecase.xt #2/#3). Status is never part of a revision — see setStatus.
-   */
-  async revise(ruleGroupId: string, changes: ReviseRuleInput): Promise<RecurringRule> {
-    const history = await ruleRepository.getByRuleGroupId(ruleGroupId);
-    const current = history[history.length - 1];
-    if (!current) throw new Error(`No rule found for group ${ruleGroupId}`);
-
-    const breaksChain = CHAIN_BREAKING_FIELDS.some((field) => {
-      const next = changes[field];
-      return next !== undefined && next !== current[field];
-    });
-
-    const now = nowIso();
-    const effectiveFrom = changes.effectiveFrom ?? todayDateString();
-
-    const revised: RecurringRule = {
-      ...current,
-      ...changes,
-      id: createId(),
-      ruleGroupId: breaksChain ? createId() : current.ruleGroupId,
-      version: breaksChain ? 1 : current.version + 1,
-      status: current.status, // inherited from the pre-supersede row, untouched by content edits
-      effectiveFrom,
-      effectiveTo: undefined,
-      supersedesId: breaksChain ? undefined : current.id,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    if (breaksChain) {
-      // Separate lineage, no shared date range — the old one is done, permanently.
-      await ruleRepository.updateStatus(current.id, 'cancelled');
-    } else {
-      await ruleRepository.save({ ...current, effectiveTo: effectiveFrom, status: 'deprecated', updatedAt: now });
-    }
-    await ruleRepository.save(revised);
-    await MetadataService.markUsed([revised.subCategoryId, revised.instrumentId]);
-    await domainEvents.emit({ type: 'rulesChanged' });
-    return revised;
+  /** Throws RuleValidationError for invalid input. */
+  async create(input: CreateRuleInput): Promise<RuleGroup> {
+    const change = planCreate(input, await context());
+    await commit(change, [input.subCategoryId, input.instrumentId]);
+    return change.group!;
   },
 
-  /** Pause/resume/cancel — an in-place status mutation on the current row, never a new version. */
-  async setStatus(ruleGroupId: string, status: RuleStatus): Promise<RecurringRule> {
-    const history = await ruleRepository.getByRuleGroupId(ruleGroupId);
-    const current = history[history.length - 1];
-    if (!current) throw new Error(`No rule found for group ${ruleGroupId}`);
-    await ruleRepository.updateStatus(current.id, status);
-    await domainEvents.emit({ type: 'rulesChanged' });
-    return { ...current, status };
+  async revise(ruleGroupId: string, input: ReviseRuleInput): Promise<RevisionOutcome> {
+    const plan = planRevision(await this.get(ruleGroupId), input, await context());
+    if (plan.kind !== 'saved') return plan;
+    await commit(plan.change, [plan.version.instrumentId]);
+    return { kind: 'saved', version: plan.version };
   },
 
-  /**
-   * Hard-removes every version in the lineage. Already-completed transactions are left
-   * untouched — they keep their ruleId/ruleGroupId for historical traceability even though
-   * the rule record itself is gone. (Planned occurrences are never stored — see
-   * RuleEngineService — so there's nothing else to clean up.)
-   */
-  async deleteLineage(ruleGroupId: string): Promise<void> {
-    const history = await ruleRepository.getByRuleGroupId(ruleGroupId);
-    await Promise.all(history.map((version) => ruleRepository.delete(version.id)));
-    await domainEvents.emit({ type: 'rulesChanged' });
+  async pause(ruleGroupId: string): Promise<void> {
+    await commit(planPause(await this.get(ruleGroupId)));
+  },
+
+  async resume(ruleGroupId: string): Promise<void> {
+    await commit(planResume(await this.get(ruleGroupId)));
+  },
+
+  async stop(ruleGroupId: string): Promise<void> {
+    await commit(planStop(await this.get(ruleGroupId)));
+  },
+
+  /** Only while nothing is recorded (G4); throws RuleValidationError otherwise. */
+  async delete(ruleGroupId: string): Promise<void> {
+    await commit(planDelete(await this.get(ruleGroupId)));
   },
 };
+
+export { RuleValidationError };

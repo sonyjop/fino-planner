@@ -1,5 +1,5 @@
 import type { TransactionStatusKind } from '../../models/Transaction';
-import type { RuleStatus } from '../../models/RecurringRule';
+import type { RuleGroupStatus, RuleVersionState } from '../../models/RecurringRule';
 
 /**
  * On-disk shape once encryption (architecture.md §8.1) is applied: only the fields
@@ -21,17 +21,33 @@ export interface StoredTransactionRecord {
 }
 
 /**
- * On-disk shape for a rule version: name, description, type, amount, schedule fields,
- * startDate, effectiveTo, supersedesId and instrumentId live inside `cipherPayload`.
+ * On-disk shape for a rule group: name, type and createdAt live inside `cipherPayload`;
+ * status, range and revision stay clear (architecture.md §8.1) — `revision` is what
+ * ruleRepository.commit re-reads inside its transaction.
  */
-export interface StoredRuleRecord {
+export interface StoredRuleGroupRecord {
+  id: string;
+  subCategoryId: string;
+  status: RuleGroupStatus;
+  startsOn: string;
+  endsOn?: string;
+  revision: number;
+  updatedAt: string;
+  cipherPayload: string;
+  iv: string;
+}
+
+/**
+ * On-disk shape for a rule version: amount, instrument, schedule and createdAt live inside
+ * `cipherPayload`; number, state and dates stay clear.
+ */
+export interface StoredRuleVersionRecord {
   id: string;
   ruleGroupId: string;
   version: number;
-  subCategoryId: string;
-  status: RuleStatus;
-  effectiveFrom: string;
-  updatedAt: string;
+  state: RuleVersionState;
+  startDate: string;
+  endDate?: string;
   cipherPayload: string;
   iv: string;
 }

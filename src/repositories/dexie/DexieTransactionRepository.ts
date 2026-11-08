@@ -27,10 +27,6 @@ export class DexieTransactionRepository {
     return db.transactions.where('ruleGroupId').equals(ruleGroupId).toArray();
   }
 
-  async getByRuleId(ruleId: string): Promise<StoredTransactionRecord[]> {
-    return db.transactions.where('ruleId').equals(ruleId).toArray();
-  }
-
   async save(record: StoredTransactionRecord): Promise<void> {
     await db.transactions.put(record);
   }

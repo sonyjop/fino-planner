@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { FiscalYearSummary } from '../models/FiscalYearSummary';
+import type { Transaction } from '../models/Transaction';
 import { fiscalYearSummaryRepository } from '../repositories';
-import { setUpTestDatabase } from '../test/dbTestUtils';
+import { seedMasterData, setUpTestDatabase } from '../test/dbTestUtils';
 import { fiscalYearStart } from '../utils/date';
 import { FiscalYearSummaryService } from './FiscalYearSummaryService';
+import { OccurrenceService } from './OccurrenceService';
+import { RuleEngineService } from './RuleEngineService';
 import { RuleService, type CreateRuleInput } from './RuleService';
 import { TransactionService } from './TransactionService';
 
@@ -12,15 +15,24 @@ setUpTestDatabase();
 // FY 2030–31 keeps these tests independent of the real "today".
 const FY = 2030;
 
-const monthly: CreateRuleInput = {
-  name: 'Rent',
-  type: 'expense',
-  subCategoryId: 'housing',
-  amount: 1000,
-  repeats: 'monthly',
-  dayOfMonth: 5,
-  startDate: '2029-01-01',
-};
+let monthly: CreateRuleInput;
+
+beforeEach(async () => {
+  const { leaf } = await seedMasterData();
+  monthly = {
+    name: 'Rent',
+    type: 'expense',
+    subCategoryId: leaf('House Rent'),
+    amount: 1000,
+    repeats: 'monthly',
+    dayOfMonth: 5,
+    startDate: '2029-01-01',
+  };
+});
+
+async function occurrence(groupId: string, year: number, month: number): Promise<Transaction> {
+  return (await RuleEngineService.getPlannedForMonth(year, month)).find((t) => t.ruleGroupId === groupId)!;
+}
 
 function month(summary: FiscalYearSummary, monthKey: string) {
   const found = summary.months.find((m) => m.monthKey === monthKey);
@@ -52,17 +64,7 @@ describe('FiscalYearSummaryService', () => {
 
   it('a rule occurrence completed at a different amount counts once: planned rule amount, committed actual', async () => {
     const rule = await RuleService.create(monthly);
-    await TransactionService.create({
-      ...adhoc,
-      subCategoryId: 'housing',
-      date: '2030-08-05',
-      statusKind: 'actual',
-      plannedAmount: 1000,
-      actualAmount: 1200,
-      ruleId: rule.id,
-      ruleGroupId: rule.ruleGroupId,
-      occurrenceMonthKey: '2030-08',
-    });
+    await OccurrenceService.complete(await occurrence(rule.id, 2030, 8), { actualAmount: 1200 });
     const summary = await FiscalYearSummaryService.get(FY);
     expect(month(summary, '2030-08').expense).toEqual({ planned: 1000, committed: 1200 });
     expect(yearExpense(summary)).toEqual({ planned: 12000, committed: 1200 });
@@ -111,19 +113,19 @@ describe('FiscalYearSummaryService', () => {
     expect(await fiscalYearSummaryRepository.get(fiscalYearStart(new Date()))).toBeDefined();
   });
 
-  it('paused and cancelled rules contribute nothing', async () => {
+  it('paused and stopped rules contribute nothing', async () => {
     await FiscalYearSummaryService.get(FY); // stored first, so the rule events must keep it current
     const paused = await RuleService.create(monthly);
-    const cancelled = await RuleService.create({ ...monthly, name: 'Gym' });
-    await RuleService.setStatus(paused.ruleGroupId, 'paused');
-    await RuleService.setStatus(cancelled.ruleGroupId, 'cancelled');
+    const stopped = await RuleService.create({ ...monthly, name: 'Gym' });
+    await RuleService.pause(paused.id);
+    await RuleService.stop(stopped.id);
     expect(yearExpense((await fiscalYearSummaryRepository.get(FY))!).planned).toBe(0);
   });
 
   it('a mid-year revision counts the old amount before and the new amount after, never both', async () => {
     await FiscalYearSummaryService.get(FY); // stored first, so the rule events must keep it current
     const rule = await RuleService.create(monthly);
-    await RuleService.revise(rule.ruleGroupId, { amount: 1100, effectiveFrom: '2030-10-01' });
+    await RuleService.revise(rule.id, { ...monthly, amount: 1100, startDate: '2030-10-01' });
     const summary = (await fiscalYearSummaryRepository.get(FY))!;
     expect(month(summary, '2030-09').expense.planned).toBe(1000);
     expect(month(summary, '2030-10').expense.planned).toBe(1100);
@@ -154,11 +156,7 @@ describe('FiscalYearSummaryService', () => {
     const rule = await RuleService.create(monthly);
     await FiscalYearSummaryService.get(FY);
     await FiscalYearSummaryService.get(FY + 1);
-    const march = { ...adhoc, subCategoryId: 'housing', plannedAmount: 1000, ruleId: rule.id, ruleGroupId: rule.ruleGroupId };
-
-    const done = await TransactionService.create({
-      ...march, date: '2031-04-02', statusKind: 'actual', actualAmount: 900, occurrenceMonthKey: '2031-03',
-    });
+    const done = await OccurrenceService.complete(await occurrence(rule.id, 2031, 3), { date: '2031-04-02', actualAmount: 900 });
     expect(month((await fiscalYearSummaryRepository.get(FY))!, '2031-03').expense).toEqual({ planned: 0, committed: 0 });
     expect(month((await fiscalYearSummaryRepository.get(FY + 1))!, '2031-04').expense).toEqual({ planned: 2000, committed: 900 });
 

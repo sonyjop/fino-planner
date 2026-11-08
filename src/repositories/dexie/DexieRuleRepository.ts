@@ -1,37 +1,66 @@
-import type { RuleStatus } from '../../models/RecurringRule';
+import Dexie from 'dexie';
+import { RuleConflictError } from '../interfaces/RuleRepository';
 import { db } from './db';
-import type { StoredRuleRecord } from './StoredRecords';
+import type { StoredRuleGroupRecord, StoredRuleVersionRecord } from './StoredRecords';
+
+/** A change set whose records are already encrypted — see EncryptingRuleRepository.commit. */
+export interface StoredRuleChangeSet {
+  expectedRevision?: number;
+  group?: StoredRuleGroupRecord;
+  versions?: StoredRuleVersionRecord[];
+  deleteGroupId?: string;
+}
 
 /**
- * Raw CRUD over the encrypted-at-rest record shape — no encryption logic here.
- * Wrapped by EncryptingRuleRepository, which is what Services actually use.
- * Insert-only for content: rules are immutable/versioned (models/RecurringRule.ts) —
- * updateStatus() is the one deliberate exception (architecture.md §2.4).
+ * Raw access to the encrypted-at-rest records — no encryption logic here. Wrapped by
+ * EncryptingRuleRepository, which is what services use.
  */
 export class DexieRuleRepository {
-  async getAll(): Promise<StoredRuleRecord[]> {
-    return db.rules.toArray();
+  async getGroups(): Promise<StoredRuleGroupRecord[]> {
+    return db.ruleGroups.toArray();
   }
 
-  async getById(id: string): Promise<StoredRuleRecord | undefined> {
-    return db.rules.get(id);
+  async getGroup(id: string): Promise<StoredRuleGroupRecord | undefined> {
+    return db.ruleGroups.get(id);
   }
 
-  async getByRuleGroupId(ruleGroupId: string): Promise<StoredRuleRecord[]> {
-    const records = await db.rules.where('ruleGroupId').equals(ruleGroupId).toArray();
-    return records.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  async getVersions(ruleGroupId: string): Promise<StoredRuleVersionRecord[]> {
+    return db.ruleVersions
+      .where('[ruleGroupId+version]')
+      .between([ruleGroupId, Dexie.minKey], [ruleGroupId, Dexie.maxKey])
+      .toArray();
   }
 
-  async save(record: StoredRuleRecord): Promise<void> {
-    await db.rules.put(record);
+  async getAllVersions(): Promise<StoredRuleVersionRecord[]> {
+    return db.ruleVersions.toArray();
   }
 
-  /** `status` is a clear (unencrypted) column — this never touches cipherPayload/iv. */
-  async updateStatus(id: string, status: RuleStatus): Promise<void> {
-    await db.rules.update(id, { status, updatedAt: new Date().toISOString() });
+  async getVersion(id: string): Promise<StoredRuleVersionRecord | undefined> {
+    return db.ruleVersions.get(id);
   }
 
-  async delete(id: string): Promise<void> {
-    await db.rules.delete(id);
+  /**
+   * One read-write transaction: the revision check and every write succeed together or not at
+   * all. IndexedDB runs overlapping read-write transactions on these stores one after another
+   * (across tabs too), so a second save planned from the same revision sees the first one's
+   * bump and is refused.
+   */
+  async commit(change: StoredRuleChangeSet): Promise<void> {
+    const groupId = change.group?.id ?? change.deleteGroupId;
+    if (!groupId) throw new Error('A rule change set names no group');
+    await db.transaction('rw', db.ruleGroups, db.ruleVersions, async () => {
+      const current = await db.ruleGroups.get(groupId);
+      const expected = change.expectedRevision;
+      if (expected === undefined ? current !== undefined : current?.revision !== expected) {
+        throw new RuleConflictError();
+      }
+      if (change.deleteGroupId) {
+        await db.ruleVersions.where('ruleGroupId').equals(change.deleteGroupId).delete();
+        await db.ruleGroups.delete(change.deleteGroupId);
+        return;
+      }
+      if (change.group) await db.ruleGroups.put(change.group);
+      if (change.versions?.length) await db.ruleVersions.bulkPut(change.versions);
+    });
   }
 }

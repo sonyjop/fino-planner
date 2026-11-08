@@ -25,8 +25,8 @@ export default function RulesScreen() {
       all: rules.length,
       active: rules.filter((r) => r.status === 'active').length,
       paused: rules.filter((r) => r.status === 'paused').length,
-      cancelled: rules.filter((r) => r.status === 'cancelled').length,
-      expired: rules.filter((r) => r.status === 'expired').length,
+      stopped: rules.filter((r) => r.status === 'stopped').length,
+      inactive: rules.filter((r) => r.status === 'inactive').length,
     }),
     [rules],
   );
@@ -34,7 +34,7 @@ export default function RulesScreen() {
   const filtered = useMemo(() => {
     return rules
       .filter((r) => statusFilter === 'all' || r.status === statusFilter)
-      .filter((r) => r.name.toLowerCase().includes(search.toLowerCase()));
+      .filter((r) => r.group.name.toLowerCase().includes(search.toLowerCase()));
   }, [rules, statusFilter, search]);
 
   return (
@@ -50,7 +50,7 @@ export default function RulesScreen() {
       ) : (
         <ScrollableList>
           {filtered.map((rule) => (
-            <RuleRow key={rule.ruleGroupId} rule={rule} />
+            <RuleRow key={rule.group.id} rule={rule} />
           ))}
         </ScrollableList>
       )}

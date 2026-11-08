@@ -178,14 +178,16 @@ describe('MetadataService', () => {
   });
 
   describe('review follow-ups', () => {
-    it('stamps use when a rule is revised onto a new sub-category', async () => {
-      const first = await itemId('Lifestyle', 'Dining Out');
-      const second = await itemId('Lifestyle', 'Personal Care');
-      const rule = await RuleService.create({
-        name: 'Salon', type: 'expense', subCategoryId: first, amount: 800, repeats: 'monthly', dayOfMonth: 3, startDate: '2026-04-01',
-      });
-      await RuleService.revise(rule.ruleGroupId, { subCategoryId: second, effectiveFrom: '2026-10-01' });
-      expect(await MetadataService.removeItem(second)).toBe('archived');
+    it('stamps use when a rule is revised onto a new instrument', async () => {
+      const salon = {
+        name: 'Salon', type: 'expense' as const, subCategoryId: await itemId('Lifestyle', 'Personal Care'),
+        amount: 800, repeats: 'monthly' as const, dayOfMonth: 3, startDate: '2026-04-01',
+      };
+      const rule = await RuleService.create(salon);
+      await MetadataService.addItem((await mode('Credit Card')).id, { label: 'Amex', last4: '1005' });
+      const amex = await itemId('Credit Card', 'Amex');
+      await RuleService.revise(rule.id, { ...salon, instrumentId: amex, startDate: '2026-10-01' });
+      expect(await MetadataService.removeItem(amex)).toBe('archived');
     });
 
     it('stamps use when a transaction is edited onto a new instrument', async () => {

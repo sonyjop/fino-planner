@@ -22,17 +22,13 @@ export interface CreateTransactionInput {
   instrumentId?: string;
   /** Freely bidirectional, settable at creation too (basic-usecases.txt Cashflow #7). Defaults to 'planned'. */
   statusKind?: TransactionStatusKind;
-  /** Set only when completing a rule-derived virtual planned item — never set for an adhoc entry. */
-  ruleId?: string;
-  ruleGroupId?: string;
-  /** Required with ruleGroupId: the virtual occurrence's own month, kept even if the date changes. */
-  occurrenceMonthKey?: string;
 }
 
-/** Fields an edit may change — a row's rule identity is fixed once it is created. */
-export type UpdateTransactionInput = Partial<
-  Omit<CreateTransactionInput, 'ruleId' | 'ruleGroupId' | 'occurrenceMonthKey'>
->;
+/**
+ * Fields an edit may change. A rule month's link to its rule (ruleId, ruleGroupId,
+ * occurrenceMonthKey) is set by OccurrenceService.complete and never changes.
+ */
+export type UpdateTransactionInput = Partial<CreateTransactionInput>;
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -60,20 +56,16 @@ export const TransactionService = {
   },
 
   /**
+   * One-off entries only — a rule's months are completed through OccurrenceService.
    * transactions.feature: created as planned -> plannedAmount = the entered value. Created
-   * directly as completed with no rule behind it -> nothing was planned, so plannedAmount = 0
-   * and actualAmount = the entered value. Completing a rule occurrence keeps the rule's
-   * planned amount, with actual defaulting to it.
+   * directly as completed -> nothing was planned, so plannedAmount = 0 and actualAmount =
+   * the entered value.
    */
   async create(input: CreateTransactionInput): Promise<Transaction> {
-    if (input.ruleGroupId && !input.occurrenceMonthKey) {
-      throw new Error('A rule-linked transaction needs the occurrence month it completes');
-    }
     const date = input.date ?? todayDateString();
     const now = nowIso();
     const statusKind = input.statusKind ?? 'planned';
-    const isUnplannedCompletion = statusKind === 'actual' && !input.ruleGroupId;
-    const plannedAmount = isUnplannedCompletion ? 0 : (input.plannedAmount ?? 0);
+    const plannedAmount = statusKind === 'actual' ? 0 : (input.plannedAmount ?? 0);
     const actualAmount =
       statusKind === 'actual' ? (input.actualAmount ?? input.plannedAmount ?? 0) : undefined;
 
@@ -88,9 +80,6 @@ export const TransactionService = {
       statusKind,
       instrumentId: input.instrumentId,
       notes: input.notes,
-      ruleId: input.ruleId,
-      ruleGroupId: input.ruleGroupId,
-      occurrenceMonthKey: input.ruleGroupId ? input.occurrenceMonthKey : undefined,
       monthKey: date.slice(0, 7),
       year: Number(date.slice(0, 4)),
       createdAt: now,
@@ -98,7 +87,7 @@ export const TransactionService = {
     };
     await transactionRepository.save(transaction);
     await MetadataService.markUsed([transaction.subCategoryId, transaction.instrumentId]);
-    await domainEvents.emit({ type: 'transactionsChanged', dates: [date, ...occurrenceMonthDates(transaction)] });
+    await domainEvents.emit({ type: 'transactionsChanged', dates: [date] });
     return transaction;
   },
 

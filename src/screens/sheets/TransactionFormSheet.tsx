@@ -6,7 +6,6 @@ import GroupedSelectField from '../../components/GroupedSelectField';
 import formFieldStyles from '../../components/FormField.module.css';
 import ToggleGroup from '../../components/ToggleGroup';
 import type { TransactionType } from '../../models/common';
-import type { RecurringRule } from '../../models/RecurringRule';
 import type { TransactionStatusKind } from '../../models/Transaction';
 import { RuleService } from '../../services/RuleService';
 import { useMetadataStore } from '../../stores/metadataStore';
@@ -24,6 +23,7 @@ export default function TransactionFormSheet() {
   const transactions = useTransactionStore((s) => s.transactions);
   const create = useTransactionStore((s) => s.create);
   const update = useTransactionStore((s) => s.update);
+  const complete = useTransactionStore((s) => s.complete);
   const remove = useTransactionStore((s) => s.remove);
 
   const isTransactionSheet = activeSheet?.type === 'transaction';
@@ -42,7 +42,7 @@ export default function TransactionFormSheet() {
   const [notes, setNotes] = useState('');
   const [statusKind, setStatusKind] = useState<TransactionStatusKind>('planned');
   const [submitting, setSubmitting] = useState(false);
-  const [originRule, setOriginRule] = useState<RecurringRule | undefined>(undefined);
+  const [originRule, setOriginRule] = useState<{ name: string; version: number; ruleGroupId: string } | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   // A rule-derived planned occurrence is computed, not stored (architecture.md §2.5) —
@@ -50,11 +50,14 @@ export default function TransactionFormSheet() {
   const isVirtual = existing?.id.startsWith('virtual:') ?? false;
 
   useEffect(() => {
-    if (existing?.ruleId) {
-      RuleService.getVersion(existing.ruleId).then(setOriginRule);
-    } else {
-      setOriginRule(undefined);
-    }
+    setOriginRule(undefined);
+    if (!existing?.ruleId || !existing.ruleGroupId) return;
+    const { ruleId, ruleGroupId } = existing;
+    Promise.all([RuleService.getVersion(ruleId), RuleService.getGroup(ruleGroupId)]).then(([version, group]) => {
+      if (version && group) setOriginRule({ name: group.name, version: version.version, ruleGroupId });
+    });
+    // Only when the sheet shows a different rule month.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existing?.ruleId]);
 
   useEffect(() => {
@@ -126,11 +129,12 @@ export default function TransactionFormSheet() {
     try {
       if (isVirtual) {
         // No real row exists yet — completing it creates one for the first time.
-        await create({
-          ...input,
-          ruleId: existing!.ruleId,
-          ruleGroupId: existing!.ruleGroupId,
-          occurrenceMonthKey: existing!.occurrenceMonthKey,
+        await complete(existing!, {
+          title: input.title,
+          actualAmount: input.actualAmount,
+          date: input.date,
+          instrumentId: input.instrumentId,
+          notes: input.notes,
         });
       } else if (existing) {
         await update(existing.id, input);

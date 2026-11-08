@@ -25,21 +25,12 @@ Then(/^the rules list shows "([^"]*)" once, as "([^"]*)"$/, async ({ app }, name
   await expect(app.ruleRow(name)).toContainText(version);
 });
 
-Then(/^the rules list shows (\d+) rules$/, async ({ app }, count: string) => {
-  await app.ensureTab('Rules');
-  await expect(app.ruleRows()).toHaveCount(Number(count));
-});
-
-Then(/^the (old|new) rule row shows status "([^"]*)" and "([^"]*)"$/, async ({ app }, _which: string, status: string, version: string) => {
-  await expect(app.ruleRows().filter({ hasText: status }).filter({ hasText: new RegExp(` ${version}\\b`) })).toHaveCount(1);
-});
-
 Step(/^I tap the "([^"]*)" filter chip$/, async ({ page }, chip: string) => {
   await page.getByRole('button', { name: new RegExp(`^${chip} \\d+$`) }).click();
 });
 
 Then(/^the filter chips read (.+)$/, async ({ page }, list: string) => {
-  const chips = page.getByRole('button', { name: /^(All|Active|Paused|Cancelled|Expired) \d+$/ });
+  const chips = page.getByRole('button', { name: /^(All|Active|Paused|Stopped|Inactive) \d+$/ });
   await expect(chips).toHaveText(quoted(list));
 });
 

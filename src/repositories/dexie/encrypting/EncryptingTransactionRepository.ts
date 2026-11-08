@@ -53,11 +53,6 @@ export class EncryptingTransactionRepository implements TransactionRepository {
     return Promise.all(records.map((r) => this.toDomain(r)));
   }
 
-  async getByRuleId(ruleId: string): Promise<Transaction[]> {
-    const records = await this.raw.getByRuleId(ruleId);
-    return Promise.all(records.map((r) => this.toDomain(r)));
-  }
-
   async save(tx: Transaction): Promise<void> {
     await this.raw.save(await this.toStored(tx));
   }

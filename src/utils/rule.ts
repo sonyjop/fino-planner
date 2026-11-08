@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns';
-import type { RecurringRule } from '../models/RecurringRule';
+import type { RuleVersion } from '../models/RecurringRule';
 import { ordinal } from './date';
 
 const MONTH_NAMES = [
@@ -17,8 +17,8 @@ const MONTH_NAMES = [
   'Dec',
 ];
 
-export function describeSchedule(rule: RecurringRule): string {
-  if (rule.repeats === 'monthly' && rule.dayOfMonth) {
+export function describeSchedule(rule: Pick<RuleVersion, 'repeats' | 'dayOfMonth' | 'monthOfYear'>): string {
+  if (rule.repeats === 'monthly') {
     return `Monthly · ${ordinal(rule.dayOfMonth)}`;
   }
   if (rule.repeats === 'quarterly' && rule.monthOfYear && rule.dayOfMonth) {

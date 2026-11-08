@@ -75,15 +75,11 @@
   color: var(--color-status-paused);
 }
 
-.statusCancelled {
+.statusStopped {
   color: var(--color-status-stopped);
 }
 
-.statusDeprecated {
-  color: var(--color-primary);
-}
-
-.statusExpired {
+.statusInactive {
   color: var(--color-expense);
 }
 

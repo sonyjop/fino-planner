@@ -10,3 +10,6 @@
 - source_spec: none
   summary: Make adding and removing categories easier to find on the Master Data screen (rules unchanged: never-used deletes, used archives).
   evidence: User asked 2026-11-02 for "a way to add/delete categories"; both exist but are hidden behind the category sheet. Split from the seeding-race fix as a separate UI deliverable; it needs a placement decision.
+- source_spec: `_bmad-output/implementation-artifacts/spec-build-a-recurring-rule-redesign.md`
+  summary: Tapping "From recurring rule" on a completed month before the Rules tab has been opened shows the rule sheet as "Add recurring rule" instead of the rule.
+  evidence: `RuleFormSheet` looks the rule up in `useRuleStore.rules`, which only `RulesScreen` loads on mount; the pre-redesign sheet had the same lookup. Loading rules at app start, or having the sheet load the group itself, would fix it.

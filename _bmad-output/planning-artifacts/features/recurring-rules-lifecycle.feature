@@ -200,7 +200,22 @@ Feature: Recurring rule lifecycle
       | "Day of Month" to "7"               |
       | "Repeats" to "Quarterly"            |
       | "Paid with" to "SBI Savings ••1234" |
-      | "Duration" to "Has an end date"     |
+
+  Scenario: Adding an end date saves a new version
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    When I tap the "Rent" rule row
+    And I choose "Has an end date" for "Duration"
+    And I pick 31 March 2027 in "End Date"
+    And I pick 1 December 2026 in "Start Date"
+    And I tap "Save rule"
+    Then the rules list shows "Rent" once, as "v2"
+    When I open the "Cashflow" tab
+    And I go to March 2027
+    Then "Rent" is listed under Upcoming
+    When I go to April 2027
+    Then "Rent" is not listed under Upcoming
 
   Scenario: Keeping the start date corrects the version
     Given these recurring rules exist:
@@ -388,6 +403,6 @@ Feature: Recurring rule lifecycle
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
     And I have completed the October 2026 occurrence of "Rent"
     When I tap the "Rent" rule row
-    Then I do not see a "Delete rule" button
-    And I see "This rule has recorded months, so it can't be deleted. Stop it instead."
+    Then I see "This rule has recorded months, so it can't be deleted. Stop it instead."
+    And I do not see a "Delete rule" button
     And I see a "Stop rule" button

@@ -62,22 +62,18 @@ Given(/^I have deleted the transaction "([^"]*)"$/, async ({ app }, title: strin
   await app.expectSheetClosed();
 });
 
-Given(/^I have (paused|resumed|cancelled) "([^"]*)"$/, async ({ app }, action: string, rule: string) => {
-  await app.ruleAction(rule, { paused: 'Pause', resumed: 'Resume', cancelled: 'Cancel rule' }[action]!);
+Given(/^I have (paused|resumed|stopped) "([^"]*)"$/, async ({ app }, action: string, rule: string) => {
+  await app.ruleAction(rule, { paused: 'Pause', resumed: 'Resume', stopped: 'Stop rule' }[action]!);
 });
 
 Given(
   /^I have changed the amount of "([^"]*)" to ([\d,]+)(?: effective (\d{1,2} \w+ \d{4}))?$/,
   async ({ app }, rule: string, amount: string, effective?: string) => {
     const changes: Record<string, string> = { Amount: amount.replace(/,/g, '') };
-    if (effective) changes['Effective From'] = isoDate(effective);
+    if (effective) changes['Start Date'] = isoDate(effective);
     await app.reviseRule(rule, changes);
   },
 );
-
-Given(/^I have renamed "([^"]*)" to "([^"]*)"$/, async ({ app }, rule: string, name: string) => {
-  await app.reviseRule(rule, { 'Rule Name': name });
-});
 
 // --- Master Data set-up -------------------------------------------------------
 

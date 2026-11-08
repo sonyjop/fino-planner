@@ -1,12 +1,8 @@
 import type { RuleStatus } from '../../models/RecurringRule';
 import styles from './RuleStatusFilterChips.module.css';
 
-/**
- * 'deprecated' deliberately excluded: RuleService.list() only ever returns the latest
- * version per lineage, and a deprecated row is by definition never the latest — it can
- * never appear here, only in that lineage's version history (already surfaced there).
- */
-export type StatusFilter = 'all' | Exclude<RuleStatus, 'deprecated'>;
+/** One chip per rule status (architecture.md §2.4 G1), plus All. */
+export type StatusFilter = 'all' | RuleStatus;
 
 interface RuleStatusFilterChipsProps {
   value: StatusFilter;
@@ -18,8 +14,8 @@ const FILTERS: { id: StatusFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'active', label: 'Active' },
   { id: 'paused', label: 'Paused' },
-  { id: 'cancelled', label: 'Cancelled' },
-  { id: 'expired', label: 'Expired' },
+  { id: 'stopped', label: 'Stopped' },
+  { id: 'inactive', label: 'Inactive' },
 ];
 
 export default function RuleStatusFilterChips({ value, onChange, counts }: RuleStatusFilterChipsProps) {

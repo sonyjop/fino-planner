@@ -170,7 +170,7 @@ A **recorded month** is a month for which a stored transaction of the rule exist
 - **V5 — The edit form's Start Date** is pre-filled with the latest version's start date.
   - Keep it and change the terms: the latest version is corrected, which means it is replaced by a copy with the new terms (V4).
   - Pick a later date: a new version starts on that date (V3).
-  - Change only the date: the latest version moves to that date. A later date replaces it, and the version before it (if any) runs until the day before. An earlier date replaces it under V4.
+  - Change only the date: the latest version moves to that date, but only while it has no recorded months. A later date replaces it, and the version before it (if any) runs until the day before. An earlier date replaces it under V4.
   - Change nothing: nothing is saved ("No changes to save").
 - **V6 — Extending a rule that has ended** is a new version with a later end date, starting on or after the day after the old end. V3 keeps the old end date, so the months in between plan nothing. The rule is no longer inactive once `endsOn` is in the future.
 - **V7 — Version numbers** are unique and consecutive within the group and never reused. Replaced versions keep their numbers.

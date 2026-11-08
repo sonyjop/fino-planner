@@ -12,6 +12,7 @@ interface GroupedSelectFieldProps {
   /** Shown as the empty choice — disabled when `required`, selectable (meaning "none") otherwise. */
   placeholder: string;
   required?: boolean;
+  disabled?: boolean;
   'aria-label'?: string;
 }
 
@@ -22,10 +23,17 @@ export default function GroupedSelectField({
   groups,
   placeholder,
   required = false,
+  disabled = false,
   'aria-label': ariaLabel,
 }: GroupedSelectFieldProps) {
   return (
-    <SelectField value={value} onChange={(e) => onChange(e.target.value)} required={required} aria-label={ariaLabel}>
+    <SelectField
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      required={required}
+      disabled={disabled}
+      aria-label={ariaLabel}
+    >
       <option value="" disabled={required}>
         {placeholder}
       </option>

@@ -1,32 +1,18 @@
-import type { RecurringRule, RuleStatus } from '../../../models/RecurringRule';
+import type { RuleChangeSet, RuleGroup, RuleVersion } from '../../../models/RecurringRule';
 import type { CryptoService } from '../../../services/CryptoService';
 import type { RuleRepository } from '../../interfaces/RuleRepository';
 import type { DexieRuleRepository } from '../DexieRuleRepository';
-import type { StoredRuleRecord } from '../StoredRecords';
+import type { StoredRuleGroupRecord, StoredRuleVersionRecord } from '../StoredRecords';
 
-/** The fields that get encrypted into `cipherPayload` — everything not needed for a Dexie index. */
-type EncryptedRuleFields = Pick<
-  RecurringRule,
-  | 'name'
-  | 'description'
-  | 'type'
-  | 'amount'
-  | 'repeats'
-  | 'dayOfMonth'
-  | 'monthOfYear'
-  | 'startDate'
-  | 'endDate'
-  | 'effectiveTo'
-  | 'supersedesId'
-  | 'instrumentId'
-  | 'createdAt'
->;
+/** The fields that get encrypted into `cipherPayload` — everything not needed clear (architecture.md §8.1). */
+type EncryptedGroupFields = Pick<RuleGroup, 'name' | 'type' | 'createdAt'>;
+type EncryptedVersionFields = Pick<RuleVersion, 'amount' | 'instrumentId' | 'repeats' | 'dayOfMonth' | 'monthOfYear' | 'createdAt'>;
 
 /**
- * Implements the domain RuleRepository by wrapping the raw Dexie CRUD layer with
- * encrypt-before-write / decrypt-after-read (architecture.md §8.3). Services only
- * ever see this — never DexieRuleRepository directly. Save is insert-only, mirroring
- * the immutable/versioned rule model (models/RecurringRule.ts).
+ * Implements the domain RuleRepository by wrapping the raw Dexie layer with
+ * encrypt-before-write / decrypt-after-read (architecture.md §8.3). `commit` encrypts every
+ * record before the database transaction opens: the browser closes an IndexedDB transaction
+ * that waits on Web Crypto.
  */
 export class EncryptingRuleRepository implements RuleRepository {
   constructor(
@@ -34,78 +20,97 @@ export class EncryptingRuleRepository implements RuleRepository {
     private readonly crypto: CryptoService,
   ) {}
 
-  async getAll(): Promise<RecurringRule[]> {
-    const records = await this.raw.getAll();
-    return Promise.all(records.map((r) => this.toDomain(r)));
+  async getGroups(): Promise<RuleGroup[]> {
+    return Promise.all((await this.raw.getGroups()).map((r) => this.groupToDomain(r)));
   }
 
-  async getById(id: string): Promise<RecurringRule | undefined> {
-    const record = await this.raw.getById(id);
-    return record ? this.toDomain(record) : undefined;
+  async getGroup(id: string): Promise<RuleGroup | undefined> {
+    const record = await this.raw.getGroup(id);
+    return record ? this.groupToDomain(record) : undefined;
   }
 
-  async getByRuleGroupId(ruleGroupId: string): Promise<RecurringRule[]> {
-    const records = await this.raw.getByRuleGroupId(ruleGroupId);
-    return Promise.all(records.map((r) => this.toDomain(r)));
+  async getVersions(ruleGroupId: string): Promise<RuleVersion[]> {
+    return Promise.all((await this.raw.getVersions(ruleGroupId)).map((r) => this.versionToDomain(r)));
   }
 
-  async getActiveVersionAt(ruleGroupId: string, atDate: string): Promise<RecurringRule | undefined> {
-    const versions = await this.getByRuleGroupId(ruleGroupId);
-    return versions.find((v) => v.effectiveFrom <= atDate && (!v.effectiveTo || v.effectiveTo > atDate));
+  async getAllVersions(): Promise<RuleVersion[]> {
+    return Promise.all((await this.raw.getAllVersions()).map((r) => this.versionToDomain(r)));
   }
 
-  async save(rule: RecurringRule): Promise<void> {
-    await this.raw.save(await this.toStored(rule));
+  async getVersion(id: string): Promise<RuleVersion | undefined> {
+    const record = await this.raw.getVersion(id);
+    return record ? this.versionToDomain(record) : undefined;
   }
 
-  async updateStatus(id: string, status: RuleStatus): Promise<void> {
-    await this.raw.updateStatus(id, status); // status is a clear column — no encryption involved
+  async commit(change: RuleChangeSet): Promise<void> {
+    const [group, versions] = await Promise.all([
+      change.group ? this.groupToStored(change.group) : undefined,
+      Promise.all((change.versions ?? []).map((v) => this.versionToStored(v))),
+    ]);
+    await this.raw.commit({ expectedRevision: change.expectedRevision, group, versions, deleteGroupId: change.deleteGroupId });
   }
 
-  async delete(id: string): Promise<void> {
-    await this.raw.delete(id);
-  }
-
-  private async toStored(rule: RecurringRule): Promise<StoredRuleRecord> {
-    const encryptedFields: EncryptedRuleFields = {
-      name: rule.name,
-      description: rule.description,
-      type: rule.type,
-      amount: rule.amount,
-      repeats: rule.repeats,
-      dayOfMonth: rule.dayOfMonth,
-      monthOfYear: rule.monthOfYear,
-      startDate: rule.startDate,
-      endDate: rule.endDate,
-      effectiveTo: rule.effectiveTo,
-      supersedesId: rule.supersedesId,
-      instrumentId: rule.instrumentId,
-      createdAt: rule.createdAt,
-    };
-    const { cipherPayload, iv } = await this.crypto.encrypt(encryptedFields);
+  private async groupToStored(group: RuleGroup): Promise<StoredRuleGroupRecord> {
+    const encrypted: EncryptedGroupFields = { name: group.name, type: group.type, createdAt: group.createdAt };
+    const { cipherPayload, iv } = await this.crypto.encrypt(encrypted);
     return {
-      id: rule.id,
-      ruleGroupId: rule.ruleGroupId,
-      version: rule.version,
-      subCategoryId: rule.subCategoryId,
-      status: rule.status,
-      effectiveFrom: rule.effectiveFrom,
-      updatedAt: rule.updatedAt,
+      id: group.id,
+      subCategoryId: group.subCategoryId,
+      status: group.status,
+      startsOn: group.startsOn,
+      endsOn: group.endsOn,
+      revision: group.revision,
+      updatedAt: group.updatedAt,
       cipherPayload,
       iv,
     };
   }
 
-  private async toDomain(record: StoredRuleRecord): Promise<RecurringRule> {
-    const fields = await this.crypto.decrypt<EncryptedRuleFields>(record.cipherPayload, record.iv);
+  private async groupToDomain(record: StoredRuleGroupRecord): Promise<RuleGroup> {
+    const fields = await this.crypto.decrypt<EncryptedGroupFields>(record.cipherPayload, record.iv);
+    return {
+      id: record.id,
+      subCategoryId: record.subCategoryId,
+      status: record.status,
+      startsOn: record.startsOn,
+      endsOn: record.endsOn,
+      revision: record.revision,
+      updatedAt: record.updatedAt,
+      ...fields,
+    };
+  }
+
+  private async versionToStored(version: RuleVersion): Promise<StoredRuleVersionRecord> {
+    const encrypted: EncryptedVersionFields = {
+      amount: version.amount,
+      instrumentId: version.instrumentId,
+      repeats: version.repeats,
+      dayOfMonth: version.dayOfMonth,
+      monthOfYear: version.monthOfYear,
+      createdAt: version.createdAt,
+    };
+    const { cipherPayload, iv } = await this.crypto.encrypt(encrypted);
+    return {
+      id: version.id,
+      ruleGroupId: version.ruleGroupId,
+      version: version.version,
+      state: version.state,
+      startDate: version.startDate,
+      endDate: version.endDate,
+      cipherPayload,
+      iv,
+    };
+  }
+
+  private async versionToDomain(record: StoredRuleVersionRecord): Promise<RuleVersion> {
+    const fields = await this.crypto.decrypt<EncryptedVersionFields>(record.cipherPayload, record.iv);
     return {
       id: record.id,
       ruleGroupId: record.ruleGroupId,
       version: record.version,
-      subCategoryId: record.subCategoryId,
-      status: record.status,
-      effectiveFrom: record.effectiveFrom,
-      updatedAt: record.updatedAt,
+      state: record.state,
+      startDate: record.startDate,
+      endDate: record.endDate,
       ...fields,
     };
   }

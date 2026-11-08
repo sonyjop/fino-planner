@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { RecurringRule } from '../../models/RecurringRule';
+import type { RuleStatus, RuleSummary } from '../../models/RecurringRule';
 import { RuleEngineService } from '../../services/RuleEngineService';
 import { useMetadataStore } from '../../stores/metadataStore';
 import { useUiStore } from '../../stores/uiStore';
@@ -8,53 +8,49 @@ import { formatCurrency } from '../../utils/currency';
 import { describeSchedule, formatDate } from '../../utils/rule';
 import styles from './RuleRow.module.css';
 
-const STATUS_LABEL: Record<RecurringRule['status'], string> = {
+const STATUS_LABEL: Record<RuleStatus, string> = {
   active: 'Active',
   paused: 'Paused',
-  cancelled: 'Cancelled',
-  deprecated: 'Deprecated',
-  expired: 'Expired',
+  stopped: 'Stopped',
+  inactive: 'Inactive',
 };
 
-const STATUS_CLASS: Record<RecurringRule['status'], string> = {
+const STATUS_CLASS: Record<RuleStatus, string> = {
   active: styles.statusActive,
   paused: styles.statusPaused,
-  cancelled: styles.statusCancelled,
-  deprecated: styles.statusDeprecated,
-  expired: styles.statusExpired,
+  stopped: styles.statusStopped,
+  inactive: styles.statusInactive,
 };
 
 interface RuleRowProps {
-  rule: RecurringRule;
+  rule: RuleSummary;
 }
 
 export default function RuleRow({ rule }: RuleRowProps) {
   const groups = useMetadataStore((s) => s.groups);
   const openSheet = useUiStore((s) => s.openSheet);
   const [execution, setExecution] = useState<{ lastExecutedDate?: string; nextDueDate?: string }>({});
+  const { group, latest, status } = rule;
 
   useEffect(() => {
-    RuleEngineService.getExecutionInfo(rule).then(setExecution);
-  }, [rule]);
+    RuleEngineService.getExecutionInfo(group.id).then(setExecution);
+  }, [group.id, group.revision]);
 
   return (
-    <button
-      className={styles.row}
-      onClick={() => openSheet({ type: 'rule', mode: 'edit', targetId: rule.ruleGroupId })}
-    >
+    <button className={styles.row} onClick={() => openSheet({ type: 'rule', mode: 'edit', targetId: group.id })}>
       <div className={styles.top}>
         <span className={styles.name}>
-          {rule.name} <span className={styles.versionBadge}>v{rule.version}</span>
+          {group.name} <span className={styles.versionBadge}>v{latest.version}</span>
         </span>
-        <span className={styles.amount}>{formatCurrency(rule.amount)}</span>
+        <span className={styles.amount}>{formatCurrency(latest.amount)}</span>
       </div>
       <div className={styles.subtitle}>
-        {describeSubCategory(groups, rule.subCategoryId)} · {describeSchedule(rule)}
+        {describeSubCategory(groups, group.subCategoryId)} · {describeSchedule(latest)}
       </div>
       <div className={styles.footer}>
-        <span className={`${styles.statusChip} ${STATUS_CLASS[rule.status]}`}>
+        <span className={`${styles.statusChip} ${STATUS_CLASS[status]}`}>
           <span className={styles.dot} />
-          <span className={styles.statusLabel}>{STATUS_LABEL[rule.status]}</span>
+          <span className={styles.statusLabel}>{STATUS_LABEL[status]}</span>
         </span>
         <span className={styles.executionInfo}>
           Last: {execution.lastExecutedDate ? formatDate(execution.lastExecutedDate) : 'Never'} · Next:{' '}

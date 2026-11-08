@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Transaction } from '../models/Transaction';
+import { OccurrenceService, type CompleteOccurrenceInput } from '../services/OccurrenceService';
 import {
   TransactionService,
   type CreateTransactionInput,
@@ -14,6 +15,8 @@ interface TransactionState {
   loadMonth: (year: number, month: number) => Promise<void>;
   create: (input: CreateTransactionInput) => Promise<void>;
   update: (id: string, changes: UpdateTransactionInput) => Promise<void>;
+  /** Completes a computed rule occurrence — the only way one becomes a stored row. */
+  complete: (occurrence: Transaction, input: CompleteOccurrenceInput) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
 
@@ -38,6 +41,11 @@ export const useTransactionStore = create<TransactionState>((set, get) => ({
 
   update: async (id, changes) => {
     await TransactionService.update(id, changes);
+    await get().loadMonth(get().year, get().month);
+  },
+
+  complete: async (occurrence, input) => {
+    await OccurrenceService.complete(occurrence, input);
     await get().loadMonth(get().year, get().month);
   },
 

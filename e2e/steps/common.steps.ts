@@ -146,10 +146,15 @@ Then(
   async ({ app }, mode: string, list: string) => {
     for (const [, name, kind] of list.matchAll(/"([^"]+)" (button|field)/g)) {
       const scope = await app.scope();
+      if (kind === 'button') {
+        // Some buttons appear once the sheet has loaded its data — wait for them.
+        const buttons = scope.getByRole('button', { name, exact: true });
+        if (mode === 'see') await expect(buttons.first(), `"${name}" button`).toBeVisible();
+        else await expect(buttons, `"${name}" button`).toHaveCount(0);
+        continue;
+      }
       const count =
-        kind === 'button'
-          ? await scope.getByRole('button', { name, exact: true }).count()
-          : mode === 'see'
+        mode === 'see'
             ? await app.field(name).then(() => 1, () => 0)
             : Number(await app.hasField(name));
       if (mode === 'see') expect(count, `"${name}" ${kind}`).toBeGreaterThan(0);
@@ -211,7 +216,10 @@ Then(/^the "([^"]*)" field is empty$/, async ({ app }, name: string) => {
 });
 
 Then(/^the "([^"]*)" field is disabled$/, async ({ app }, name: string) => {
-  await expect(await app.field(name)).toBeDisabled();
+  const scope = await app.scope();
+  const control = await app.controlOrToggle(name, scope);
+  if (control) await expect(control).toBeDisabled();
+  else for (const option of await app.toggleGroup(name, scope).getByRole('button').all()) await expect(option).toBeDisabled();
 });
 
 Then(/^"([^"]*)" is selected for "([^"]*)"$/, async ({ app }, option: string, name: string) => {

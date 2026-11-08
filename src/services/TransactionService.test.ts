@@ -1,21 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Transaction } from '../models/Transaction';
-import { transactionRepository } from '../repositories';
-import { setUpTestDatabase } from '../test/dbTestUtils';
+import { seedMasterData, setUpTestDatabase } from '../test/dbTestUtils';
+import { MetadataService } from './MetadataService';
+import { OccurrenceService } from './OccurrenceService';
 import { RuleService, type CreateRuleInput } from './RuleService';
 import { TransactionService } from './TransactionService';
 
 setUpTestDatabase();
 
-const rent: CreateRuleInput = {
-  name: 'Rent',
-  type: 'expense',
-  subCategoryId: 'cat-housing',
-  amount: 24000,
-  repeats: 'monthly',
-  dayOfMonth: 5,
-  startDate: '2026-09-01',
-};
+let master: Awaited<ReturnType<typeof seedMasterData>>;
+let rent: CreateRuleInput;
+
+beforeEach(async () => {
+  master = await seedMasterData();
+  rent = {
+    name: 'Rent',
+    type: 'expense',
+    subCategoryId: master.leaf('House Rent'),
+    amount: 24000,
+    repeats: 'monthly',
+    dayOfMonth: 5,
+    startDate: '2026-09-01',
+  };
+});
 
 describe('TransactionService', () => {
   it('defaults to planned status on create', async () => {
@@ -76,18 +83,9 @@ describe('TransactionService', () => {
     });
 
     it('shows the real completed transaction instead of a virtual one once completed', async () => {
-      const created = await RuleService.create(rent);
-      await TransactionService.create({
-        title: 'Rent',
-        plannedAmount: 24000,
-        type: 'expense',
-        subCategoryId: 'cat-housing',
-        date: '2026-10-05',
-        statusKind: 'actual',
-        ruleId: created.id,
-        ruleGroupId: created.ruleGroupId,
-        occurrenceMonthKey: '2026-10',
-      });
+      await RuleService.create(rent);
+      const [virtual] = await TransactionService.getForMonth(2026, 10);
+      await OccurrenceService.complete(virtual, {});
 
       const month = await TransactionService.getForMonth(2026, 10);
       expect(month).toHaveLength(1); // not two — the virtual one is suppressed
@@ -147,18 +145,19 @@ describe('TransactionService', () => {
     });
 
     it('completing a rule occurrence keeps the rule amount as planned', async () => {
-      const rule = await RuleService.create(rent);
-      const tx = await TransactionService.create({
-        ...base,
-        statusKind: 'actual',
-        plannedAmount: 24000,
-        actualAmount: 25000,
-        ruleId: rule.id,
-        ruleGroupId: rule.ruleGroupId,
-        occurrenceMonthKey: '2026-10',
-      });
+      await RuleService.create(rent);
+      const [virtual] = await TransactionService.getForMonth(2026, 10);
+      const tx = await OccurrenceService.complete(virtual, { actualAmount: 25000 });
       expect(tx.plannedAmount).toBe(24000);
       expect(tx.actualAmount).toBe(25000);
+      expect(tx).toMatchObject({ statusKind: 'actual', ruleId: virtual.ruleId, ruleGroupId: virtual.ruleGroupId, occurrenceMonthKey: '2026-10' });
+    });
+
+    it('a new entry is always one-off: creating it never links it to a rule', async () => {
+      const tx = await TransactionService.create({ ...base, plannedAmount: 500 });
+      expect(tx.ruleId).toBeUndefined();
+      expect(tx.ruleGroupId).toBeUndefined();
+      expect(tx.occurrenceMonthKey).toBeUndefined();
     });
 
     it('undo clears actual and leaves planned as it was — 0 for a direct completion', async () => {
@@ -189,26 +188,21 @@ describe('TransactionService', () => {
     });
 
     it("a rule's instrument is pre-filled on its occurrence, and changing it on completion leaves the rule alone", async () => {
-      const rule = await RuleService.create({ ...rent, instrumentId: 'regalia' });
+      const regalia = await master.instrument('Credit Card', 'Regalia');
+      const amex = await master.instrument('Credit Card', 'Amex');
+      await RuleService.create({ ...rent, instrumentId: regalia });
       const [virtual] = await TransactionService.getForMonth(2026, 10);
-      expect(virtual.instrumentId).toBe('regalia');
+      expect(virtual.instrumentId).toBe(regalia);
 
-      await TransactionService.create({
-        title: virtual.title, type: virtual.type, subCategoryId: virtual.subCategoryId, date: virtual.date,
-        plannedAmount: virtual.plannedAmount, statusKind: 'actual', instrumentId: 'amex',
-        ruleId: virtual.ruleId, ruleGroupId: virtual.ruleGroupId, occurrenceMonthKey: virtual.occurrenceMonthKey,
-      });
+      await OccurrenceService.complete(virtual, { instrumentId: amex });
       const [completed] = await TransactionService.getForMonth(2026, 10);
-      expect(completed.instrumentId).toBe('amex');
-      expect((await RuleService.getVersion(rule.id))?.instrumentId).toBe('regalia');
+      expect(completed.instrumentId).toBe(amex);
+      expect((await RuleService.getVersion(virtual.ruleId!))?.instrumentId).toBe(regalia);
     });
 
     it('a rule whose sub-category is archived keeps planning occurrences', async () => {
-      const { MetadataService } = await import('./MetadataService');
-      await MetadataService.ensureSeeded();
-      const housing = (await MetadataService.list()).find((g) => g.name === 'Housing')!;
-      const rentId = housing.items[0].id;
-      await RuleService.create({ ...rent, subCategoryId: rentId });
+      const rentId = rent.subCategoryId;
+      await RuleService.create(rent);
       await MetadataService.removeItem(rentId); // used by the rule -> archived
       const month = await TransactionService.getForMonth(2026, 11);
       expect(month).toHaveLength(1);
@@ -220,11 +214,7 @@ describe('TransactionService', () => {
 describe('rule occurrences are claimed by identity, wherever the completed row is dated', () => {
   /** Completes a virtual occurrence the way the sheet does, optionally changing its date. */
   function complete(occurrence: Transaction, date = occurrence.date) {
-    return TransactionService.create({
-      title: occurrence.title, type: occurrence.type, subCategoryId: occurrence.subCategoryId, date,
-      plannedAmount: occurrence.plannedAmount, statusKind: 'actual',
-      ruleId: occurrence.ruleId, ruleGroupId: occurrence.ruleGroupId, occurrenceMonthKey: occurrence.occurrenceMonthKey,
-    });
+    return OccurrenceService.complete(occurrence, { date });
   }
 
   async function october() {
@@ -275,11 +265,15 @@ describe('rule occurrences are claimed by identity, wherever the completed row i
     expect(november.some(isVirtual)).toBe(false);
   });
 
-  it('rejects a rule-linked transaction without its occurrence month, saving nothing', async () => {
+  it('refuses to complete the same month twice, saving nothing more', async () => {
     const occurrence = await october();
-    await expect(
-      TransactionService.create({ ...occurrence, statusKind: 'actual', occurrenceMonthKey: undefined }),
-    ).rejects.toThrow();
-    expect(await transactionRepository.getByRuleGroupId(occurrence.ruleGroupId!)).toEqual([]);
+    await complete(occurrence);
+    await expect(complete(occurrence)).rejects.toThrow('This month of the rule is already recorded');
+    expect(await TransactionService.getForMonth(2026, 10)).toHaveLength(1);
+  });
+
+  it('only completes rule occurrences', async () => {
+    const adhoc = await TransactionService.create({ title: 'Gift', plannedAmount: 500, type: 'expense', subCategoryId: rent.subCategoryId });
+    await expect(OccurrenceService.complete(adhoc, {})).rejects.toThrow('Only a rule occurrence can be completed here');
   });
 });
