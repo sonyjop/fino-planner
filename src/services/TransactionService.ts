@@ -1,5 +1,6 @@
 import type { TransactionType } from '../models/common';
-import type { Transaction, TransactionStatusKind } from '../models/Transaction';
+import { checkedPayments, paymentsTotal } from '../domain/payments';
+import type { PaymentLine, Transaction, TransactionStatusKind } from '../models/Transaction';
 import { transactionRepository } from '../repositories';
 import { createId } from '../utils/id';
 import { pad2, todayDateString } from '../utils/date';
@@ -22,6 +23,11 @@ export interface CreateTransactionInput {
   instrumentId?: string;
   /** Freely bidirectional, settable at creation too (basic-usecases.txt Cashflow #7). Defaults to 'planned'. */
   statusKind?: TransactionStatusKind;
+  /**
+   * How a completed transaction was paid; the actual amount becomes their total. Without it,
+   * completing records one line: the planned instrument at actualAmount (or the plan).
+   */
+  payments?: PaymentLine[];
 }
 
 /**
@@ -35,6 +41,10 @@ function nowIso(): string {
 }
 
 /** A rule-linked row's claim on its occurrence month moves that month's planned figures too. */
+function usedIds(tx: Transaction): (string | undefined)[] {
+  return [tx.subCategoryId, tx.instrumentId, ...(tx.payments ?? []).map((line) => line.instrumentId)];
+}
+
 function occurrenceMonthDates(tx: Transaction): string[] {
   return tx.occurrenceMonthKey ? [`${tx.occurrenceMonthKey}-01`] : [];
 }
@@ -58,27 +68,30 @@ export const TransactionService = {
   /**
    * One-off entries only — a rule's months are completed through OccurrenceService.
    * transactions.feature: created as planned -> plannedAmount = the entered value. Created
-   * directly as completed -> nothing was planned, so plannedAmount = 0 and actualAmount =
-   * the entered value.
+   * directly as completed -> nothing was planned, so plannedAmount = 0, and the payments (one
+   * line of the entered value, unless split) make up the actual amount.
    */
   async create(input: CreateTransactionInput): Promise<Transaction> {
     const date = input.date ?? todayDateString();
     const now = nowIso();
     const statusKind = input.statusKind ?? 'planned';
     const plannedAmount = statusKind === 'actual' ? 0 : (input.plannedAmount ?? 0);
-    const actualAmount =
-      statusKind === 'actual' ? (input.actualAmount ?? input.plannedAmount ?? 0) : undefined;
+    const payments =
+      statusKind === 'actual'
+        ? checkedPayments(input.payments ?? [{ instrumentId: input.instrumentId, amount: input.actualAmount ?? input.plannedAmount ?? 0 }])
+        : undefined;
 
     const transaction: Transaction = {
       id: createId(),
       title: input.title,
       plannedAmount,
-      actualAmount,
+      actualAmount: payments ? paymentsTotal(payments) : undefined,
       type: input.type,
       subCategoryId: input.subCategoryId,
       date,
       statusKind,
-      instrumentId: input.instrumentId,
+      instrumentId: input.instrumentId ?? payments?.find((line) => line.instrumentId)?.instrumentId,
+      payments,
       notes: input.notes,
       monthKey: date.slice(0, 7),
       year: Number(date.slice(0, 4)),
@@ -86,15 +99,16 @@ export const TransactionService = {
       updatedAt: now,
     };
     await transactionRepository.save(transaction);
-    await MetadataService.markUsed([transaction.subCategoryId, transaction.instrumentId]);
+    await MetadataService.markUsed(usedIds(transaction));
     await domainEvents.emit({ type: 'transactionsChanged', dates: [date] });
     return transaction;
   },
 
   /**
-   * Completing keeps plannedAmount and defaults actualAmount to it unless given. Moving back
-   * to planned clears actualAmount and leaves plannedAmount as it was (0 for a transaction
-   * that was created directly as completed).
+   * Completing keeps plannedAmount; the payments make up the actual amount — by default one
+   * line, the planned instrument at the plan. Moving back to planned drops the payments and
+   * the actual amount, and leaves the plan and its instrument as they were (planned 0 for a
+   * transaction that was created directly as completed).
    */
   async update(id: string, changes: UpdateTransactionInput): Promise<Transaction> {
     const existing = await transactionRepository.getById(id);
@@ -102,14 +116,23 @@ export const TransactionService = {
     const date = changes.date ?? existing.date;
     const statusKind = changes.statusKind ?? existing.statusKind;
     const plannedAmount = changes.plannedAmount ?? existing.plannedAmount;
-    const actualAmount =
-      statusKind === 'actual' ? (changes.actualAmount ?? existing.actualAmount ?? plannedAmount) : undefined;
+    const wasCompleted = existing.statusKind === 'actual';
+    let payments: PaymentLine[] | undefined;
+    if (statusKind === 'actual') {
+      const kept = wasCompleted && changes.actualAmount === undefined ? existing.payments : undefined;
+      const oneLine: PaymentLine = {
+        instrumentId: wasCompleted ? existing.payments?.[0]?.instrumentId : (changes.instrumentId ?? existing.instrumentId),
+        amount: changes.actualAmount ?? existing.actualAmount ?? plannedAmount,
+      };
+      payments = checkedPayments(changes.payments ?? kept ?? [oneLine]);
+    }
 
     const updated: Transaction = {
       ...existing,
       ...changes,
       plannedAmount,
-      actualAmount,
+      actualAmount: payments ? paymentsTotal(payments) : undefined,
+      payments,
       statusKind,
       date,
       monthKey: date.slice(0, 7),
@@ -117,7 +140,7 @@ export const TransactionService = {
       updatedAt: nowIso(),
     };
     await transactionRepository.save(updated);
-    await MetadataService.markUsed([updated.subCategoryId, updated.instrumentId]);
+    await MetadataService.markUsed(usedIds(updated));
     await domainEvents.emit({ type: 'transactionsChanged', dates: [existing.date, date] });
     return updated;
   },

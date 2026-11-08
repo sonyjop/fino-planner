@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { PaymentValidationError } from '../domain/payments';
 import type { Transaction } from '../models/Transaction';
+import { db } from '../repositories/dexie/db';
 import { seedMasterData, setUpTestDatabase } from '../test/dbTestUtils';
 import { MetadataService } from './MetadataService';
 import { OccurrenceService } from './OccurrenceService';
@@ -196,7 +198,8 @@ describe('TransactionService', () => {
 
       await OccurrenceService.complete(virtual, { instrumentId: amex });
       const [completed] = await TransactionService.getForMonth(2026, 10);
-      expect(completed.instrumentId).toBe(amex);
+      expect(completed.payments).toEqual([{ instrumentId: amex, amount: 24000 }]);
+      expect(completed.instrumentId).toBe(regalia); // still the planned instrument
       expect((await RuleService.getVersion(virtual.ruleId!))?.instrumentId).toBe(regalia);
     });
 
@@ -275,5 +278,88 @@ describe('rule occurrences are claimed by identity, wherever the completed row i
   it('only completes rule occurrences', async () => {
     const adhoc = await TransactionService.create({ title: 'Gift', plannedAmount: 500, type: 'expense', subCategoryId: rent.subCategoryId });
     await expect(OccurrenceService.complete(adhoc, {})).rejects.toThrow('Only a rule occurrence can be completed here');
+  });
+});
+
+describe('paying with several instruments (Build B2)', () => {
+  let hdfc: string;
+  let gpay: string;
+  const dinner = async () =>
+    TransactionService.create({ title: 'Dinner', type: 'expense', subCategoryId: rent.subCategoryId, plannedAmount: 3000, instrumentId: hdfc, date: '2026-11-10' });
+
+  beforeEach(async () => {
+    hdfc = await master.instrument('Credit Card', 'HDFC Regalia');
+    gpay = await master.instrument('UPI', 'GPay');
+  });
+
+  it('the actual amount is the total of the payments; the plan and the planned instrument stay', async () => {
+    const planned = await dinner();
+    const done = await TransactionService.update(planned.id, {
+      statusKind: 'actual',
+      payments: [{ instrumentId: hdfc, amount: 2000 }, { instrumentId: gpay, amount: 1200 }],
+    });
+    expect(done).toMatchObject({ actualAmount: 3200, plannedAmount: 3000, instrumentId: hdfc });
+    const [stored] = await TransactionService.getForMonth(2026, 11);
+    expect(stored.payments).toEqual([{ instrumentId: hdfc, amount: 2000 }, { instrumentId: gpay, amount: 1200 }]);
+  });
+
+  it('completing without saying how starts with one line: the planned instrument at the planned amount', async () => {
+    const done = await TransactionService.update((await dinner()).id, { statusKind: 'actual' });
+    expect(done.payments).toEqual([{ instrumentId: hdfc, amount: 3000 }]);
+  });
+
+  it('a payment may be left without an instrument', async () => {
+    const planned = await TransactionService.create({ title: 'Snack', type: 'expense', subCategoryId: rent.subCategoryId, plannedAmount: 80 });
+    const done = await TransactionService.update(planned.id, { statusKind: 'actual' });
+    expect(done.payments).toEqual([{ amount: 80 }]);
+  });
+
+  it.each([
+    ['a zero amount', [{ instrumentId: 'x', amount: 0 }], 'Each payment needs an amount above ₹0.'],
+    ['the same instrument twice', 'twice', 'Each instrument can pay only once.'],
+    ['two payments without an instrument', [{ amount: 1 }, { amount: 2 }], 'Only one payment can be left without an instrument.'],
+  ])('refuses %s, saving nothing', async (_label, lines, message) => {
+    const planned = await dinner();
+    const payments = lines === 'twice' ? [{ instrumentId: hdfc, amount: 1 }, { instrumentId: hdfc, amount: 2 }] : (lines as { amount: number }[]);
+    await expect(TransactionService.update(planned.id, { statusKind: 'actual', payments })).rejects.toThrow(new PaymentValidationError(message as string));
+    const [stored] = await TransactionService.getForMonth(2026, 11);
+    expect(stored).toMatchObject({ statusKind: 'planned', plannedAmount: 3000 });
+  });
+
+  it('back to planned drops the payments and the actual, keeping the plan and its instrument', async () => {
+    const planned = await dinner();
+    await TransactionService.update(planned.id, { statusKind: 'actual', payments: [{ instrumentId: hdfc, amount: 2000 }, { instrumentId: gpay, amount: 1200 }] });
+    const undone = await TransactionService.update(planned.id, { statusKind: 'planned' });
+    expect(undone.payments).toBeUndefined();
+    expect(undone.actualAmount).toBeUndefined();
+    expect(undone).toMatchObject({ plannedAmount: 3000, instrumentId: hdfc });
+  });
+
+  it('removing a payment line leaves the remaining total as the actual amount', async () => {
+    const planned = await dinner();
+    await TransactionService.update(planned.id, { statusKind: 'actual', payments: [{ instrumentId: hdfc, amount: 2000 }, { instrumentId: gpay, amount: 1200 }] });
+    const after = await TransactionService.update(planned.id, { payments: [{ instrumentId: hdfc, amount: 2000 }] });
+    expect(after.actualAmount).toBe(2000);
+  });
+
+  it('every instrument in the payments counts as used', async () => {
+    const planned = await dinner();
+    await TransactionService.update(planned.id, { statusKind: 'actual', payments: [{ instrumentId: hdfc, amount: 2000 }, { instrumentId: gpay, amount: 1200 }] });
+    expect(await MetadataService.removeItem(gpay)).toBe('archived');
+  });
+
+  it('a new entry created as completed has nothing planned and one payment', async () => {
+    const done = await TransactionService.create({
+      title: 'Pharmacy', type: 'expense', subCategoryId: rent.subCategoryId, statusKind: 'actual', actualAmount: 300, instrumentId: hdfc,
+    });
+    expect(done).toMatchObject({ plannedAmount: 0, actualAmount: 300, payments: [{ instrumentId: hdfc, amount: 300 }] });
+  });
+
+  it('stores the payments encrypted, never in a clear column', async () => {
+    const planned = await dinner();
+    await TransactionService.update(planned.id, { statusKind: 'actual', payments: [{ instrumentId: hdfc, amount: 2000 }, { instrumentId: gpay, amount: 1200 }] });
+    const record = await db.transactions.get(planned.id);
+    expect(record).not.toHaveProperty('payments');
+    expect(JSON.stringify(record)).not.toContain('1200');
   });
 });

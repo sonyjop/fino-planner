@@ -9,10 +9,11 @@ import type {
   RuleStatus,
   RuleVersion,
 } from '../models/RecurringRule';
-import type { Transaction } from '../models/Transaction';
+import type { PaymentLine, Transaction } from '../models/Transaction';
 import { daysInMonth, pad2, todayDateString } from '../utils/date';
 import { createId } from '../utils/id';
 import { formatDate } from '../utils/rule';
+import { checkedPayments, paymentsTotal } from './payments';
 
 /**
  * Every recurring-rule rule lives here, and nowhere else (architecture.md §2.4–2.5). Pure:
@@ -86,12 +87,17 @@ export interface MissedMonth {
   occurrence: Occurrence;
 }
 
-/** What completing a month may set; type and sub-category come from the rule. */
+/**
+ * What completing a month may set; type and sub-category come from the rule. Without
+ * `payments`, the month is paid in one line: `instrumentId` (else the rule's default) at
+ * `actualAmount` (else the rule's amount).
+ */
 export interface CompleteMonthInput {
   title?: string;
   actualAmount?: number;
   date?: string;
   instrumentId?: string;
+  payments?: PaymentLine[];
   notes?: string;
 }
 
@@ -315,8 +321,9 @@ function withMonths(snapshot: RuleSnapshot, transactions: Transaction[], ctx: Pl
 }
 
 /**
- * M4: completing a month records it with the rule's planned amount, and skips every earlier
- * month that fell due unpaid.
+ * M4: completing a month records it with the rule's planned amount and the rule's default
+ * instrument as planned, the payments as actual, and skips every earlier month that fell due
+ * unpaid. Throws PaymentValidationError for payments that can't be saved.
  */
 export function planComplete(
   snapshot: RuleSnapshot,
@@ -327,15 +334,21 @@ export function planComplete(
   const planned = plannedMonth(snapshot, monthKey);
   const { version } = planned.occurrence;
   const date = input.date ?? planned.occurrence.date;
+  const payments = checkedPayments(
+    input.payments ?? [
+      { instrumentId: 'instrumentId' in input ? input.instrumentId : version.instrumentId, amount: input.actualAmount ?? version.amount },
+    ],
+  );
   const completed: Transaction = {
     ...monthEntry(snapshot.group, planned, ctx),
     title: input.title ?? snapshot.group.name,
     statusKind: 'actual',
-    actualAmount: input.actualAmount ?? version.amount,
+    actualAmount: paymentsTotal(payments),
+    payments,
     date,
     monthKey: date.slice(0, 7),
     year: Number(date.slice(0, 4)),
-    instrumentId: 'instrumentId' in input ? input.instrumentId : version.instrumentId,
+    instrumentId: version.instrumentId,
     notes: input.notes,
   };
   return withMonths(snapshot, [completed, ...skippedEntries(snapshot, ctx, monthKey)], ctx);

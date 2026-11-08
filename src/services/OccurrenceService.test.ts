@@ -72,6 +72,17 @@ describe('OccurrenceService', () => {
     expect(october.map((t) => [t.statusKind, t.plannedAmount])).toEqual([['skipped', 24000]]);
   });
 
+  it('every instrument that paid a rule month counts as used', async () => {
+    const { instrument } = await seedMasterData();
+    const gpay = await instrument('UPI', 'GPay');
+    const rule = await RuleService.create(rent);
+    await OccurrenceService.complete(await occurrence(rule.id, 2026, 11), {
+      payments: [{ amount: 20000 }, { instrumentId: gpay, amount: 4000 }],
+    });
+    const { MetadataService } = await import('./MetadataService');
+    expect(await MetadataService.removeItem(gpay)).toBe('archived');
+  });
+
   it('only completes rule occurrences', async () => {
     const adhoc = await TransactionService.create({ title: 'Gift', plannedAmount: 500, type: 'expense', subCategoryId: rent.subCategoryId });
     await expect(OccurrenceService.complete(adhoc, {})).rejects.toThrow('Only a rule occurrence can be completed here');

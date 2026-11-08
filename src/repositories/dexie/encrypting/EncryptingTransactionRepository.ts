@@ -14,6 +14,7 @@ type EncryptedTransactionFields = Pick<
   | 'date'
   | 'notes'
   | 'instrumentId'
+  | 'payments'
   | 'createdAt'
 >;
 
@@ -71,6 +72,7 @@ export class EncryptingTransactionRepository implements TransactionRepository {
       date: tx.date,
       notes: tx.notes,
       instrumentId: tx.instrumentId,
+      payments: tx.payments,
       createdAt: tx.createdAt,
     };
     const { cipherPayload, iv } = await this.crypto.encrypt(encryptedFields);

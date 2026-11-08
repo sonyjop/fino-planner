@@ -1,4 +1,5 @@
 import type { MetadataGroup, MetadataGroupKey, MetadataItem } from '../models/MetadataGroup';
+import type { Transaction } from '../models/Transaction';
 
 export interface ResolvedLeaf {
   group: MetadataGroup;
@@ -79,6 +80,17 @@ export function leafOptions(
       label: (key === 'paymentMode' ? formatInstrument(item) : item.label) + (item.archived ? ' (archived)' : ''),
     })),
   }));
+}
+
+/**
+ * What a row shows about payment: the planned instrument while planned; once completed, the
+ * first instrument that paid, plus how many more payments there were.
+ */
+export function describePaidWith(groups: MetadataGroup[], tx: Transaction): string | undefined {
+  if (tx.statusKind !== 'actual' || !tx.payments) return describeInstrument(groups, tx.instrumentId);
+  const first = tx.payments.find((line) => line.instrumentId);
+  const label = describeInstrument(groups, first?.instrumentId);
+  return label && tx.payments.length > 1 ? `${label} + ${tx.payments.length - 1} more` : label;
 }
 
 /** "Credit Card · HDFC Regalia ••4321" — the derived payment mode shown with the instrument. */

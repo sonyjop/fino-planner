@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MetadataGroup } from '../models/MetadataGroup';
-import { describeInstrument, describeSubCategory, formatInstrument, leafOptions, pickableLeaves, resolveLeaf } from './metadata';
+import type { Transaction } from '../models/Transaction';
+import { describeInstrument, describePaidWith, describeSubCategory, formatInstrument, leafOptions, pickableLeaves, resolveLeaf } from './metadata';
 
 function group(partial: Partial<MetadataGroup> & Pick<MetadataGroup, 'id' | 'name' | 'items'>): MetadataGroup {
   return {
@@ -36,6 +37,14 @@ const groups: MetadataGroup[] = [
     name: 'Credit Card',
     items: [{ id: 'regalia', label: 'HDFC Regalia', last4: '4321', order: 0, archived: false }],
   }),
+  group({
+    id: 'upi',
+    key: 'paymentMode',
+    systemCode: 'upi',
+    isSystem: true,
+    name: 'UPI',
+    items: [{ id: 'gpay', label: 'GPay', order: 0, archived: false }],
+  }),
 ];
 
 describe('metadata leaf helpers', () => {
@@ -69,5 +78,23 @@ describe('metadata leaf helpers', () => {
     expect(describeInstrument(groups, 'regalia')).toBe('Credit Card · HDFC Regalia ••4321');
     expect(describeInstrument(groups, 'rent')).toBeUndefined();
     expect(describeSubCategory(groups, 'regalia')).toBe('Uncategorised');
+  });
+});
+
+describe('describePaidWith', () => {
+  const tx = (overrides: Partial<Transaction>) =>
+    ({ statusKind: 'planned', plannedAmount: 3000, ...overrides }) as Transaction;
+
+  it('shows the planned instrument while planned', () => {
+    expect(describePaidWith(groups, tx({ instrumentId: 'regalia' }))).toBe('Credit Card · HDFC Regalia ••4321');
+    expect(describePaidWith(groups, tx({}))).toBeUndefined();
+  });
+
+  it('once completed, shows what paid: the first instrument plus how many more', () => {
+    const paid = (payments: Transaction['payments']) => describePaidWith(groups, tx({ statusKind: 'actual', instrumentId: 'regalia', payments }));
+    expect(paid([{ instrumentId: 'gpay', amount: 3000 }])).toBe('UPI · GPay');
+    expect(paid([{ instrumentId: 'regalia', amount: 2000 }, { instrumentId: 'gpay', amount: 1200 }])).toBe('Credit Card · HDFC Regalia ••4321 + 1 more');
+    expect(paid([{ amount: 2000 }, { instrumentId: 'gpay', amount: 1200 }])).toBe('UPI · GPay + 1 more');
+    expect(paid([{ amount: 3000 }])).toBeUndefined();
   });
 });

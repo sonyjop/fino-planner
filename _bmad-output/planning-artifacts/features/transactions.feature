@@ -160,9 +160,8 @@ Feature: Transactions
     Then "Pharmacy" is listed under Upcoming
     And the "Pharmacy" row shows "− ₹0"
 
-  # --- Paying with several instruments (Build B) ---
+  # --- Paying with several instruments ---
 
-  @build-b
   Scenario: Paying with two instruments
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |
@@ -185,13 +184,12 @@ Feature: Transactions
     And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321 + 1 more"
     And the "Expenses" card shows "₹3,200" with "Planned ₹3,000"
 
-  @build-b
   Scenario: The payment lines can be seen again
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |
       | Credit Card  | HDFC Regalia | 4321   |
       | UPI          | GPay         |        |
-    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    And "Dinner", planned at 3000, was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
     When I tap the "Dinner" row
     Then "HDFC Regalia ••4321" is selected for "Paid with 1"
     And the "Amount 1" field shows "2000"
@@ -199,7 +197,6 @@ Feature: Transactions
     And the "Amount 2" field shows "1200"
     And I see "Actual amount ₹3,200"
 
-  @build-b
   Scenario: An instrument can pay only once in one transaction
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |
@@ -212,7 +209,6 @@ Feature: Transactions
     And I tap "+ Add another instrument"
     Then the "Paid with 2" picker does not offer "HDFC Regalia ••4321"
 
-  @build-b
   Scenario: Each payment line needs an amount above zero
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |
@@ -230,13 +226,12 @@ Feature: Transactions
     Then I see "Each payment needs an amount above ₹0."
     And the sheet stays open
 
-  @build-b
   Scenario: Removing a payment line
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |
       | Credit Card  | HDFC Regalia | 4321   |
       | UPI          | GPay         |        |
-    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    And "Dinner", planned at 3000, was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
     When I tap the "Dinner" row
     And I tap "Remove payment 2"
     Then the "Actual amount" field shows "2000"
@@ -244,13 +239,12 @@ Feature: Transactions
     Then the "Dinner" row shows "− ₹2,000"
     And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321"
 
-  @build-b
   Scenario: Moving a split payment back to planned clears what was paid
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |
       | Credit Card  | HDFC Regalia | 4321   |
       | UPI          | GPay         |        |
-    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    And "Dinner", planned at 3000, was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
     When I tap the "Dinner" row
     And I choose "Planned" for "Status"
     And I tap "Save changes"

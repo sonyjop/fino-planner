@@ -5,15 +5,31 @@ import FormField from '../../components/FormField';
 import GroupedSelectField from '../../components/GroupedSelectField';
 import formFieldStyles from '../../components/FormField.module.css';
 import ToggleGroup from '../../components/ToggleGroup';
+import { PaymentValidationError } from '../../domain/payments';
+import { RuleValidationError } from '../../domain/rules';
 import type { TransactionType } from '../../models/common';
-import type { TransactionStatusKind } from '../../models/Transaction';
+import type { Transaction, TransactionStatusKind } from '../../models/Transaction';
 import { RuleService } from '../../services/RuleService';
 import { useMetadataStore } from '../../stores/metadataStore';
 import { useTransactionStore } from '../../stores/transactionStore';
 import { useUiStore } from '../../stores/uiStore';
+import { formatCurrency } from '../../utils/currency';
 import { todayDateString } from '../../utils/date';
 import { leafOptions, pickableLeaves } from '../../utils/metadata';
 import styles from './TransactionFormSheet.module.css';
+
+/** One payment line as the form holds it: '' = no instrument / not typed yet. */
+interface LineState {
+  instrumentId: string;
+  amount: string;
+}
+
+/** A completed transaction's payments, as editable lines (architecture.md §2.3). */
+function linesOf(tx: Transaction): LineState[] {
+  if (tx.statusKind !== 'actual') return [];
+  if (tx.payments) return tx.payments.map((line) => ({ instrumentId: line.instrumentId ?? '', amount: String(line.amount) }));
+  return [{ instrumentId: tx.instrumentId ?? '', amount: String(tx.actualAmount ?? '') }];
+}
 
 export default function TransactionFormSheet() {
   const activeSheet = useUiStore((s) => s.activeSheet);
@@ -35,7 +51,7 @@ export default function TransactionFormSheet() {
 
   const [title, setTitle] = useState('');
   const [plannedAmount, setPlannedAmount] = useState('');
-  const [actualAmount, setActualAmount] = useState('');
+  const [lines, setLines] = useState<LineState[]>([]);
   const [subCategoryId, setSubCategoryId] = useState('');
   const [instrumentId, setInstrumentId] = useState('');
   const [type, setType] = useState<TransactionType>('expense');
@@ -66,9 +82,10 @@ export default function TransactionFormSheet() {
     if (existing) {
       setTitle(existing.title);
       setPlannedAmount(String(existing.plannedAmount));
-      setActualAmount(existing.actualAmount !== undefined ? String(existing.actualAmount) : '');
+      setLines(linesOf(existing));
       setSubCategoryId(existing.subCategoryId);
-      // A virtual occurrence carries its rule's instrument — pre-filled, changeable for this one only.
+      // The planned instrument; a virtual occurrence carries its rule's default. Completing
+      // starts the payments from it, changeable for this one only.
       setInstrumentId(existing.instrumentId ?? '');
       setType(existing.type);
       setDate(existing.date);
@@ -77,7 +94,7 @@ export default function TransactionFormSheet() {
     } else {
       setTitle('');
       setPlannedAmount('');
-      setActualAmount('');
+      setLines([]);
       setSubCategoryId(pickableLeaves(groups, 'category')[0]?.items[0]?.id ?? '');
       setInstrumentId('');
       setType('expense');
@@ -96,11 +113,32 @@ export default function TransactionFormSheet() {
   // both amounts once completed, with actual pre-filled from planned.
   const isUnplannedCompletion = !existing && statusKind === 'actual';
   const showsBothAmounts = statusKind === 'actual' && !isUnplannedCompletion;
+  // One payment looks as it always has; a second switches to numbered lines with a total.
+  const completing = statusKind === 'actual';
+  const split = completing && lines.length > 1;
+  const firstLine = lines[0] ?? { instrumentId: '', amount: '' };
+  const total = lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+
+  function setLine(index: number, patch: Partial<LineState>) {
+    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+  }
+
+  /** A line's picker never offers an instrument another line already pays with. */
+  function instrumentOptions(index: number) {
+    const taken = new Set(lines.filter((_, i) => i !== index).map((line) => line.instrumentId).filter(Boolean));
+    return leafOptions(groups, 'paymentMode', lines[index]?.instrumentId || undefined)
+      .map((group) => ({ ...group, options: group.options.filter((option) => !taken.has(option.value)) }))
+      .filter((group) => group.options.length > 0);
+  }
 
   function handleStatusChange(next: TransactionStatusKind) {
-    if (next === 'actual' && actualAmount === '') setActualAmount(plannedAmount);
+    // Completing starts with one payment: the planned instrument at the planned amount.
+    if (next === 'actual' && lines.length === 0) setLines([{ instrumentId, amount: plannedAmount }]);
     // A new entry typed while Completed keeps its value when switched back to Planned.
-    if (next === 'planned' && !existing && plannedAmount === '') setPlannedAmount(actualAmount);
+    if (next === 'planned' && !existing) {
+      if (plannedAmount === '') setPlannedAmount(firstLine.amount);
+      if (instrumentId === '') setInstrumentId(firstLine.instrumentId);
+    }
     setStatusKind(next);
   }
 
@@ -116,35 +154,36 @@ export default function TransactionFormSheet() {
     }
 
     setSubmitting(true);
+    const payments = completing
+      ? lines.map((line) => ({ instrumentId: line.instrumentId || undefined, amount: Number(line.amount) }))
+      : undefined;
     const input = {
       title,
       plannedAmount: Number(plannedAmount || 0),
-      actualAmount: statusKind === 'actual' ? Number(actualAmount || 0) : undefined,
       type,
       subCategoryId,
       instrumentId: instrumentId || undefined,
       date,
       notes: notes || undefined,
       statusKind,
+      payments,
     };
     try {
       if (isVirtual) {
         // No real row exists yet — completing it creates one for the first time.
-        await complete(existing!, {
-          title: input.title,
-          actualAmount: input.actualAmount,
-          date: input.date,
-          instrumentId: input.instrumentId,
-          notes: input.notes,
-        });
+        await complete(existing!, { title: input.title, date: input.date, notes: input.notes, payments });
       } else if (existing) {
         await update(existing.id, input);
       } else {
         await create(input);
       }
       closeSheet();
-    } catch {
-      setError('Couldn’t save — please try again.');
+    } catch (failure) {
+      setError(
+        failure instanceof PaymentValidationError || failure instanceof RuleValidationError
+          ? failure.message
+          : 'Couldn’t save — please try again.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -209,36 +248,39 @@ export default function TransactionFormSheet() {
           />
         </FormField>
 
-        {showsBothAmounts ? (
-          <>
-            <FormField label="Planned amount">
-              <input
-                className={formFieldStyles.input}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="1"
-                value={plannedAmount}
-                onChange={(e) => setPlannedAmount(e.target.value)}
-                placeholder="Enter planned amount"
-                required
-              />
-            </FormField>
-            <FormField label="Actual amount">
-              <input
-                className={formFieldStyles.input}
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="1"
-                value={actualAmount}
-                onChange={(e) => setActualAmount(e.target.value)}
-                placeholder="Enter actual amount"
-                required
-              />
-            </FormField>
-          </>
-        ) : (
+        {showsBothAmounts && (
+          <FormField label="Planned amount">
+            <input
+              className={formFieldStyles.input}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="1"
+              value={plannedAmount}
+              onChange={(e) => setPlannedAmount(e.target.value)}
+              placeholder="Enter planned amount"
+              required
+            />
+          </FormField>
+        )}
+
+        {showsBothAmounts && !split && (
+          <FormField label="Actual amount">
+            <input
+              className={formFieldStyles.input}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="1"
+              value={firstLine.amount}
+              onChange={(e) => setLine(0, { amount: e.target.value })}
+              placeholder="Enter actual amount"
+              required
+            />
+          </FormField>
+        )}
+
+        {!showsBothAmounts && !split && (
           <FormField label="Amount">
             <input
               className={formFieldStyles.input}
@@ -246,12 +288,61 @@ export default function TransactionFormSheet() {
               inputMode="decimal"
               min="0"
               step="1"
-              value={isUnplannedCompletion ? actualAmount : plannedAmount}
-              onChange={(e) => (isUnplannedCompletion ? setActualAmount : setPlannedAmount)(e.target.value)}
+              value={isUnplannedCompletion ? firstLine.amount : plannedAmount}
+              onChange={(e) => (isUnplannedCompletion ? setLine(0, { amount: e.target.value }) : setPlannedAmount(e.target.value))}
               placeholder="Enter amount"
               required
             />
           </FormField>
+        )}
+
+        {split && (
+          <div className={styles.payments}>
+            {lines.map((line, index) => (
+              <div key={index} className={styles.paymentLine}>
+                <FormField label={`Paid with ${index + 1}`}>
+                  <GroupedSelectField
+                    value={line.instrumentId}
+                    onChange={(value) => setLine(index, { instrumentId: value })}
+                    groups={instrumentOptions(index)}
+                    placeholder="None"
+                    aria-label={`Paid with ${index + 1}`}
+                  />
+                </FormField>
+                <FormField label={`Amount ${index + 1}`}>
+                  <input
+                    className={formFieldStyles.input}
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="1"
+                    value={line.amount}
+                    onChange={(e) => setLine(index, { amount: e.target.value })}
+                    required
+                  />
+                </FormField>
+                <button
+                  type="button"
+                  className={styles.removeLine}
+                  aria-label={`Remove payment ${index + 1}`}
+                  onClick={() => setLines((current) => current.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <p className={styles.total}>Actual amount {formatCurrency(total)}</p>
+          </div>
+        )}
+
+        {completing && (
+          <button
+            type="button"
+            className={styles.addLine}
+            onClick={() => setLines((current) => [...current, { instrumentId: '', amount: '' }])}
+          >
+            + Add another instrument
+          </button>
         )}
 
         <FormField label="Sub-category">
@@ -265,15 +356,18 @@ export default function TransactionFormSheet() {
           />
         </FormField>
 
-        <FormField label="Paid with (optional)">
-          <GroupedSelectField
-            value={instrumentId}
-            onChange={setInstrumentId}
-            groups={leafOptions(groups, 'paymentMode', existing?.instrumentId)}
-            placeholder="None"
-            aria-label="Paid with"
-          />
-        </FormField>
+        {!split && (
+          <FormField label="Paid with (optional)">
+            {/* Planned: the planned instrument. Completed: what paid (the one payment line). */}
+            <GroupedSelectField
+              value={completing ? firstLine.instrumentId : instrumentId}
+              onChange={(value) => (completing ? setLine(0, { instrumentId: value }) : setInstrumentId(value))}
+              groups={completing ? instrumentOptions(0) : leafOptions(groups, 'paymentMode', existing?.instrumentId)}
+              placeholder="None"
+              aria-label="Paid with"
+            />
+          </FormField>
+        )}
 
         <FormField label="Type">
           <ToggleGroup

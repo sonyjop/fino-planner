@@ -5,7 +5,7 @@ import { effectiveAmount } from '../../services/BalanceService';
 import { useMetadataStore } from '../../stores/metadataStore';
 import { useUiStore } from '../../stores/uiStore';
 import { formatCurrency } from '../../utils/currency';
-import { describeInstrument, resolveLeaf } from '../../utils/metadata';
+import { describePaidWith, resolveLeaf } from '../../utils/metadata';
 import styles from './TransactionRow.module.css';
 
 interface TransactionRowProps {
@@ -19,7 +19,7 @@ export default function TransactionRow({ transaction }: TransactionRowProps) {
   // Only the leaves are stored; category and payment mode are derived (architecture.md §2.2).
   const subCategory = resolveLeaf(groups, transaction.subCategoryId);
   const category = subCategory?.group.key === 'category' ? subCategory.group : undefined;
-  const paidWith = describeInstrument(groups, transaction.instrumentId);
+  const paidWith = describePaidWith(groups, transaction);
   const sign = transaction.type === 'income' ? '+' : '−';
 
   return (

@@ -335,7 +335,6 @@ Feature: Rule occurrences in Cashflow
     When I go to December 2026
     Then "Rent" is not listed under Upcoming
 
-  @build-b
   Scenario: A month of a rule can be paid with several instruments
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |

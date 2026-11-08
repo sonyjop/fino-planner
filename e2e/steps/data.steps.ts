@@ -45,6 +45,16 @@ Given(
   },
 );
 
+Given(
+  /^"([^"]*)", planned at ([\d,]+), was paid ([\d,]+) with "([^"]*)" and ([\d,]+) with "([^"]*)"$/,
+  async ({ app }, title: string, planned: string, first: string, firstWith: string, second: string, secondWith: string) => {
+    await app.paySplit(title, planned, [
+      { amount: first, with: firstWith },
+      { amount: second, with: secondWith },
+    ]);
+  },
+);
+
 Given(/^I have skipped the (\w+ \d{4}) occurrence of "([^"]*)"$/, async ({ app }, month: string, rule: string) => {
   await app.skipOccurrence(month, rule);
 });

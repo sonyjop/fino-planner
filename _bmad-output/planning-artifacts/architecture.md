@@ -99,12 +99,13 @@ interface Transaction {
   id: string;
   title: string;
   plannedAmount: number;        // what was planned; 0 when created directly as completed (unplanned)
-  actualAmount?: number;        // what was actually paid/received; set only while statusKind is 'actual'
+  actualAmount?: number;        // what was actually paid/received = the total of payments; set only while 'actual'
   type: 'income' | 'expense';
   subCategoryId: string;       // → MetadataItem.id under a 'category' group; category is derived
   date: string;                 // ISO date; auto = entry date unless changed
-  statusKind: 'planned' | 'actual';
-  instrumentId?: string;        // → MetadataItem.id under a 'paymentMode' group; payment mode is derived
+  statusKind: 'planned' | 'actual' | 'skipped';   // skipped: a rule month never paid (§2.5 M4)
+  instrumentId?: string;        // the PLANNED instrument → MetadataItem.id under a 'paymentMode' group; mode derived
+  payments?: { instrumentId?: string; amount: number }[];  // how a completed transaction was paid; set only while 'actual'
   notes?: string;
   ruleId?: string;               // the rule VERSION whose terms it was recorded under (see 2.4)
   ruleGroupId?: string;          // the rule GROUP — stable across versions (see 2.4)
@@ -115,6 +116,8 @@ interface Transaction {
   updatedAt: string;              // last-write-wins sync key
 }
 ```
+
+**Payments** (`features/transactions.feature`): a completed transaction records how it was paid as one or more lines, each an instrument and an amount above ₹0. Its `actualAmount` is always their total, and the planned amount stays separate (planned ₹100 may be paid as ₹90, ₹100 or ₹110). An instrument pays at most once per transaction, and at most one line may be left without an instrument. Completing starts with one line, the planned instrument at the planned amount. Going back to planned drops the payments and the actual amount, keeping the plan and its instrument. Every instrument in a line counts as used (§2.2). Validation lives in `src/domain/payments.ts`.
 
 ### 2.4 Recurring rule — a group of versions
 
@@ -451,7 +454,7 @@ Dexie/IndexedDB can't query ciphertext, so encryption is **field-level**, not wh
 
 | Entity | Encrypted (`cipherPayload`) | Clear (stays indexed) |
 |---|---|---|
-| `Transaction` | `title`, `plannedAmount`, `actualAmount`, `notes`, `instrumentId` | `id`, `monthKey`, `year`, `subCategoryId`, `statusKind`, `ruleId`, `ruleGroupId`, `occurrenceMonthKey`, `updatedAt` |
+| `Transaction` | `title`, `plannedAmount`, `actualAmount`, `notes`, `instrumentId`, `payments` | `id`, `monthKey`, `year`, `subCategoryId`, `statusKind`, `ruleId`, `ruleGroupId`, `occurrenceMonthKey`, `updatedAt` |
 | `RuleGroup` | `name`, `type`, `createdAt` | `id`, `subCategoryId`, `status`, `startsOn`, `endsOn`, `revision`, `updatedAt` |
 | `RuleVersion` | `amount`, `instrumentId`, `repeats`, `dayOfMonth`, `monthOfYear`, `createdAt` | `id`, `ruleGroupId`, `version`, `state`, `startDate`, `endDate` |
 | `MetadataGroup`/`MetadataItem` | — none | everything — labels only. Instruments hold a nickname + last 4 digits, never a full card/account number (§2.2) |
@@ -517,7 +520,7 @@ None outstanding.
 4. ✅ Local login confirmed as gate + encrypt-at-rest, alphanumeric passphrase (§8).
 5. ✅ Master Data (2026-10-01): status is fixed in code (no labels); transactions/rules store the sub-category and optional instrument only, with parents derived; archive-never-delete once used; type is independent of category; payment modes are fixed and system-defined, with user-managed instruments; payment info is descriptive only (no balances) in v1; no custom groups.
 6. ✅ Recurring rules redesigned (2026-11-08, §2.4–2.5), after manual testing found version selection broken: a group with a stored status and a derived Inactive; fixed name, type and sub-category; exclusive version date ranges; replaced versions; the earliest start after the last recorded month; each month follows the newest applicable version; all-or-nothing saves. Built as **Build A**.
-7. ✅ **Build B1**, skipped months (§2.4 G3, §2.5 M4), built 2026-11-08. ⏳ **Build B2**, paying one transaction with several instruments, specified by the remaining `@build-b` scenarios.
+7. ✅ **Build B1**, skipped months (§2.4 G3, §2.5 M4), and ✅ **Build B2**, paying one transaction with several instruments (§2.3 payments), built 2026-11-08.
 
 ---
 

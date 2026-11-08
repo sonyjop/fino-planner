@@ -403,6 +403,25 @@ export class App {
     await this.expectSheetClosed();
   }
 
+  /** A planned expense, then completed with several payments (features/README.md). */
+  async paySplit(title: string, planned: string, payments: { amount: string; with: string }[]): Promise<void> {
+    await this.thenReturn(async () => {
+      await this.goToMonth('November 2026');
+      await this.addTransaction({
+        Title: title, Amount: planned, 'Sub-category': 'Lifestyle › Dining Out', Date: '2026-11-10', 'Paid with': payments[0].with,
+      });
+      await (await this.row(title, 'Upcoming')).click();
+      await this.choose('Status', 'Completed');
+      for (let i = 1; i < payments.length; i++) await this.tap('+ Add another instrument');
+      for (const [i, payment] of payments.entries()) {
+        await this.choose(`Paid with ${i + 1}`, payment.with);
+        await this.fill(`Amount ${i + 1}`, String(plainNumber(payment.amount)));
+      }
+      await this.tap('Save changes');
+      await this.expectSheetClosed();
+    });
+  }
+
   async skipOccurrence(monthText: string, rule: string): Promise<void> {
     await this.occurrence(monthText, rule);
     await this.tap('Skip this month');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RuleChangeSet, RuleGroup, RuleSnapshot, RuleVersion } from '../models/RecurringRule';
+import { PaymentValidationError } from './payments';
 import {
   earliestStart,
   nextDueDate,
@@ -467,6 +468,21 @@ describe('skipped months (G3, M4)', () => {
       occurrenceMonthKey: '2026-11',
       notes: 'late',
     });
+  });
+
+  it('a rule month can be paid with several instruments; the rule’s default instrument stays planned', () => {
+    const rule = create({ name: 'Rent', amount: 24000, dayOfMonth: 5, startDate: '2026-11-01', instrumentId: 'regalia' });
+    const change = planComplete(rule, '2026-11', { payments: [{ instrumentId: 'hdfc', amount: 20000 }, { instrumentId: 'gpay', amount: 4000 }] }, ctx);
+    expect(change.transactions![0]).toMatchObject({
+      statusKind: 'actual',
+      plannedAmount: 24000,
+      actualAmount: 24000,
+      instrumentId: 'regalia',
+      payments: [{ instrumentId: 'hdfc', amount: 20000 }, { instrumentId: 'gpay', amount: 4000 }],
+    });
+    expect(() => planComplete(rule, '2026-11', { payments: [{ instrumentId: 'hdfc', amount: 0 }] }, ctx)).toThrow(
+      new PaymentValidationError('Each payment needs an amount above ₹0.'),
+    );
   });
 
   it('paying ahead never skips a month that is not due yet', () => {

@@ -6,12 +6,18 @@ import type { ISODateString, MonthKey, TransactionType } from './common';
  */
 export type TransactionStatusKind = 'planned' | 'actual' | 'skipped';
 
+/** One instrument's part in paying a completed transaction. No instrument = "not said". */
+export interface PaymentLine {
+  instrumentId?: string;
+  amount: number;
+}
+
 export interface Transaction {
   id: string;
   title: string;
   /** What was planned. 0 when the transaction was created directly as completed (unplanned). */
   plannedAmount: number;
-  /** What was actually paid/received. Set only while statusKind is 'actual'. */
+  /** What was actually paid/received — always the total of `payments`. Set only while statusKind is 'actual'. */
   actualAmount?: number;
   type: TransactionType;
   /** -> MetadataItem.id under a 'category' group. The category itself is derived, never stored. */
@@ -19,8 +25,13 @@ export interface Transaction {
   date: ISODateString; // auto = entry date unless changed
   /** Structural marker deciding planned vs. actual bucketing & balance math — not user metadata. */
   statusKind: TransactionStatusKind;
-  /** -> MetadataItem.id under a 'paymentMode' group. The payment mode itself is derived. */
+  /**
+   * The PLANNED instrument -> MetadataItem.id under a 'paymentMode' group (payment mode derived).
+   * What actually paid is in `payments`; going back to planned keeps this one.
+   */
   instrumentId?: string;
+  /** How a completed transaction was paid — one or more lines. Set only while statusKind is 'actual'. */
+  payments?: PaymentLine[];
   notes?: string;
   /** Exact rule VERSION that spawned this, for traceability. */
   ruleId?: string;

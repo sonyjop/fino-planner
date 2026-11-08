@@ -16,7 +16,7 @@ async function writeMonth(occurrence: Transaction, plan: MonthPlan): Promise<Tra
   if (!ruleGroupId || !occurrenceMonthKey) throw new Error('Only a rule occurrence can be completed here');
   const change = plan(await RuleService.get(ruleGroupId), occurrenceMonthKey, planContext());
   const written = change.transactions ?? [];
-  await MetadataService.markUsed(written.map((tx) => tx.instrumentId));
+  await MetadataService.markUsed(written.flatMap((tx) => [tx.instrumentId, ...(tx.payments ?? []).map((line) => line.instrumentId)]));
   await ruleRepository.commit(change);
   await domainEvents.emit({
     type: 'transactionsChanged',

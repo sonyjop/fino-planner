@@ -33,12 +33,10 @@ every change, major or minor.
     covered by unit tests; Playwright skips it.
   - `@dev-server` — also run against the Vite dev server, whose React StrictMode starts
     everything twice. It catches start-up races that production hits only rarely.
-  - `@build-b` — agreed behaviour not built yet: paying one transaction with several
-    instruments (Build B2; architecture.md §9). Playwright skips it until that build removes
-    the tag. Scenarios without it hold both before and after Build B2.
-- **Split payments in set-up.** `Given "<title>" was paid <amount> with "<instrument>" and
-  <amount> with "<instrument>"` adds a planned expense for the total and completes it
-  with those two payments.
+- **Split payments in set-up.** `Given "<title>", planned at <amount>, was paid <amount> with
+  "<instrument>" and <amount> with "<instrument>"` adds a planned expense under Lifestyle ›
+  Dining Out on 10 November 2026, planned with the first instrument, then completes it with
+  those two payments.
 
 ## Coverage
 
