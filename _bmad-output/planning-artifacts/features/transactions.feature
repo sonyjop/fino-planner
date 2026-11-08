@@ -6,8 +6,10 @@ Feature: Transactions
   A transaction records a title, a sub-category (its category is derived), an
   optional instrument (its payment mode is derived), a type, a date, a status and
   two amounts: what was planned and what was actually paid. Status is either
-  Planned or Completed and can be changed in both directions at any time. All
-  editing happens in a bottom sheet. (master-data.feature, architecture.md §2.3)
+  Planned or Completed and can be changed in both directions at any time. A
+  completed transaction can be paid with several instruments: the actual amount is
+  the total of what each one paid, and may differ from the plan. All editing
+  happens in a bottom sheet. (master-data.feature, architecture.md §2.3)
 
   Background:
     Given today is 2 November 2026
@@ -157,6 +159,105 @@ Feature: Transactions
     And I tap "Save changes"
     Then "Pharmacy" is listed under Upcoming
     And the "Pharmacy" row shows "− ₹0"
+
+  # --- Paying with several instruments (Build B) ---
+
+  @build-b
+  Scenario: Paying with two instruments
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    And these transactions exist:
+      | Title  | Type    | Amount | Sub-category           | Date       | Status  | Paid with           |
+      | Dinner | Expense | 3000   | Lifestyle › Dining Out | 2026-11-10 | Planned | HDFC Regalia ••4321 |
+    When I tap the "Dinner" row
+    And I choose "Completed" for "Status"
+    Then "HDFC Regalia ••4321" is selected for "Paid with"
+    And the "Actual amount" field shows "3000"
+    When I tap "+ Add another instrument"
+    And I fill "Amount 1" with "2000"
+    And I choose "GPay" for "Paid with 2"
+    And I fill "Amount 2" with "1200"
+    Then I see "Actual amount ₹3,200"
+    When I tap "Save changes"
+    Then the "Dinner" row shows "− ₹3,200"
+    And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321 + 1 more"
+    And the "Expenses" card shows "₹3,200" with "Planned ₹3,000"
+
+  @build-b
+  Scenario: The payment lines can be seen again
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    When I tap the "Dinner" row
+    Then "HDFC Regalia ••4321" is selected for "Paid with 1"
+    And the "Amount 1" field shows "2000"
+    And "GPay" is selected for "Paid with 2"
+    And the "Amount 2" field shows "1200"
+    And I see "Actual amount ₹3,200"
+
+  @build-b
+  Scenario: An instrument can pay only once in one transaction
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+    And these transactions exist:
+      | Title  | Type    | Amount | Sub-category           | Date       | Status  | Paid with           |
+      | Dinner | Expense | 3000   | Lifestyle › Dining Out | 2026-11-10 | Planned | HDFC Regalia ••4321 |
+    When I tap the "Dinner" row
+    And I choose "Completed" for "Status"
+    And I tap "+ Add another instrument"
+    Then the "Paid with 2" picker does not offer "HDFC Regalia ••4321"
+
+  @build-b
+  Scenario: Each payment line needs an amount above zero
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    And these transactions exist:
+      | Title  | Type    | Amount | Sub-category           | Date       | Status  | Paid with           |
+      | Dinner | Expense | 3000   | Lifestyle › Dining Out | 2026-11-10 | Planned | HDFC Regalia ••4321 |
+    When I tap the "Dinner" row
+    And I choose "Completed" for "Status"
+    And I tap "+ Add another instrument"
+    And I choose "GPay" for "Paid with 2"
+    And I fill "Amount 2" with "0"
+    And I tap "Save changes"
+    Then I see "Each payment needs an amount above ₹0."
+    And the sheet stays open
+
+  @build-b
+  Scenario: Removing a payment line
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    When I tap the "Dinner" row
+    And I tap "Remove payment 2"
+    Then the "Actual amount" field shows "2000"
+    When I tap "Save changes"
+    Then the "Dinner" row shows "− ₹2,000"
+    And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321"
+
+  @build-b
+  Scenario: Moving a split payment back to planned clears what was paid
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    When I tap the "Dinner" row
+    And I choose "Planned" for "Status"
+    And I tap "Save changes"
+    Then "Dinner" is listed under Upcoming
+    And the "Dinner" row shows "− ₹3,000"
+    And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321"
+    # Undo keeps the plan, including the planned instrument, and drops the payments.
 
   # --- Editing and deleting ---
 

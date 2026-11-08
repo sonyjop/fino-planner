@@ -4,9 +4,11 @@ Feature: Rule occurrences in Cashflow
   So that I see the whole plan without entering anything twice
 
   A rule's occurrence in a month is worked out each time the month is shown; it
-  isn't saved until I complete it. Completing it is the only way it becomes a saved
-  transaction. Each occurrence counts exactly once, wherever its completed row is
-  dated. (architecture.md §2.5)
+  isn't saved until I complete it. A month follows the newest version that applies to
+  it, and a version applies to the month it starts in. A recorded month keeps the terms
+  it was recorded under. Each occurrence counts exactly once, wherever its completed row
+  is dated. A month that fell due and was never paid can be kept as skipped, linked to
+  the version that applied then. (architecture.md §2.5)
 
   Background:
     Given today is 2 November 2026
@@ -76,7 +78,7 @@ Feature: Rule occurrences in Cashflow
     When I go to December 2026
     Then "Life cover" is not listed under Upcoming
 
-  Scenario: A paused rule shows up nowhere
+  Scenario: A paused rule plans nothing
     Given I have paused "Rent"
     When I open the "Cashflow" tab
     Then "Rent" is not listed under Upcoming
@@ -89,8 +91,8 @@ Feature: Rule occurrences in Cashflow
     When I open the "Cashflow" tab
     Then "Rent" is listed under Upcoming
 
-  Scenario: A cancelled rule shows up nowhere, past or future
-    Given I have cancelled "Rent"
+  Scenario: A stopped rule plans nothing, past or future
+    Given I have stopped "Rent"
     When I go to September 2026
     Then "Rent" is not listed under Upcoming
     When I go to March 2027
@@ -105,9 +107,25 @@ Feature: Rule occurrences in Cashflow
     When I tap "Next month"
     Then "Course" is not listed under Upcoming
 
+  Scenario: A rule shows up in the month it starts
+    Given these recurring rules exist:
+      | Name      | Type    | Amount | Sub-category                   | Repeats | Day | Start date |
+      | Broadband | Expense | 3500   | Essentials › Mobile & Internet | Monthly | 18  | 2026-11-07 |
+    When I open the "Cashflow" tab
+    Then the "Broadband" row shows "Essentials › Mobile & Internet · 18 Nov"
+
+  Scenario: A rule that starts after its due day still shows up in its first month
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category              | Repeats | Day | Start date |
+      | Gym  | Expense | 1500   | Lifestyle › Gym & Fitness | Monthly | 1   | 2026-11-07 |
+    When I open the "Cashflow" tab
+    Then the "Gym" row shows "Lifestyle › Gym & Fitness · 01 Nov"
+    When I go to October 2026
+    Then "Gym" is not listed under Upcoming
+
   # --- Revisions ---
 
-  Scenario: A new amount applies from its effective date, never before
+  Scenario: A new amount applies from its start date, never before
     Given I have changed the amount of "Rent" to 25000 effective 1 February 2027
     When I go to January 2027
     Then the "Rent" row shows "− ₹24,000"
@@ -115,11 +133,31 @@ Feature: Rule occurrences in Cashflow
     Then the "Rent" row shows "− ₹25,000"
     And Upcoming lists "Rent" once
 
-  Scenario: A renamed rule never shows up twice in a month
-    Given I have renamed "Rent" to "Flat rent"
-    When I go to December 2026
-    Then "Flat rent" is listed under Upcoming
-    And "Rent" is not listed under Upcoming
+  Scenario: A change applies to the whole month it starts in
+    Given I have changed the amount of "Rent" to 25000 effective 20 November 2026
+    When I open the "Cashflow" tab
+    Then the "Rent" row shows "− ₹25,000"
+    And Upcoming lists "Rent" once
+    When I go to October 2026
+    Then the "Rent" row shows "− ₹24,000"
+
+  Scenario Outline: Moving the due day never loses or doubles a month
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category              | Repeats | Day       | Start date |
+      | Gym  | Expense | 1500   | Lifestyle › Gym & Fitness | Monthly | <old day> | 2026-09-01 |
+    When I open the "Rules" tab
+    And I tap the "Gym" rule row
+    And I fill "Day of Month" with "<new day>"
+    And I pick 10 November 2026 in "Start Date"
+    And I tap "Save rule"
+    And I open the "Cashflow" tab
+    Then Upcoming lists "Gym" once
+    And the "Gym" row shows "Lifestyle › Gym & Fitness · <shown>"
+
+    Examples:
+      | old day | new day | shown  |
+      | 5       | 25      | 25 Nov |
+      | 25      | 5       | 05 Nov |
 
   # --- Completing ---
 
@@ -163,18 +201,13 @@ Feature: Rule occurrences in Cashflow
 
   Scenario: Changing the rule never changes what was completed
     Given I have completed the October 2026 occurrence of "Rent"
-    And I have changed the amount of "Rent" to 30000 effective 1 September 2026
+    And I have changed the amount of "Rent" to 30000 effective 1 November 2026
     When I go to October 2026
     Then the "Rent" row shows "− ₹24,000"
     And "Rent" is listed under Completed
     And "Rent" is not listed under Upcoming
-
-  Scenario: A completed occurrence isn't duplicated after a rename
-    Given I have completed the October 2026 occurrence of "Rent"
-    And I have renamed "Rent" to "Flat rent"
-    When I go to October 2026
-    Then "Rent" is listed under Completed
-    And "Flat rent" is not listed under Upcoming
+    When I go to November 2026
+    Then the "Rent" row shows "− ₹30,000"
 
   Scenario: Undoing a completed occurrence keeps it in its month
     Given I have completed the November 2026 occurrence of "Rent"
@@ -229,6 +262,101 @@ Feature: Rule occurrences in Cashflow
     Given these transactions exist:
       | Title   | Type    | Amount | Sub-category         | Date       | Status  |
       | Plumber | Expense | 1500   | Housing › House Rent | 2026-11-08 | Planned |
-    And I have cancelled "Rent"
+    And I have stopped "Rent"
     When I open the "Cashflow" tab
     Then "Plumber" is listed under Upcoming
+
+  # --- Skipped months (Build B) ---
+
+  @build-b
+  Scenario: Completing a month keeps earlier unpaid months as skipped
+    When I go to November 2026
+    And I tap the "Rent" row
+    And I choose "Completed" for "Status"
+    And I tap "Mark completed"
+    And I go to September 2026
+    Then "Rent" is listed under Completed
+    And the "Rent" row shows "Skipped"
+    And the "Rent" row shows "− ₹0"
+    When I go to October 2026
+    Then the "Rent" row shows "Skipped"
+
+  @build-b
+  Scenario: Paying ahead never skips a month that isn't due yet
+    Given I have completed the December 2026 occurrence of "Rent"
+    When I go to November 2026
+    Then "Rent" is listed under Upcoming
+    When I go to October 2026
+    Then the "Rent" row shows "Skipped"
+
+  @build-b
+  Scenario: Skipping a month by hand
+    When I open the "Cashflow" tab
+    And I tap the "Rent" row
+    And I tap "Skip this month"
+    Then "Rent" is listed under Completed
+    And "Rent" is not listed under Upcoming
+    And the "Rent" row shows "Skipped"
+
+  @build-b
+  Scenario: Undoing a skip plans the month again
+    Given I have skipped the November 2026 occurrence of "Rent"
+    When I tap the completed "Rent" row
+    And I tap "Undo skip"
+    Then "Rent" is listed under Upcoming
+    And "Rent" is not listed under Completed
+
+  @build-b
+  Scenario: A skipped month keeps the version that applied then
+    Given I have completed the November 2026 occurrence of "Rent"
+    And I have changed the amount of "Rent" to 25000 effective 1 December 2026
+    When I go to September 2026
+    And I tap the completed "Rent" row
+    Then I see "From recurring rule: Rent · v1"
+
+  @build-b
+  Scenario: Pausing keeps past unpaid months as skipped
+    Given I have paused "Rent"
+    When I go to October 2026
+    Then the "Rent" row shows "Skipped"
+    When I go to November 2026
+    Then "Rent" is not listed under Upcoming
+    And "Rent" is not listed under Completed
+
+  @build-b
+  Scenario: Resuming keeps the months missed while paused as skipped
+    Given I have paused "Rent"
+    And today is 10 December 2026
+    And I have resumed "Rent"
+    When I go to November 2026
+    Then the "Rent" row shows "Skipped"
+    When I go to December 2026
+    Then the "Rent" row shows "Skipped"
+    When I go to January 2027
+    Then "Rent" is listed under Upcoming
+
+  @build-b
+  Scenario: Stopping keeps past unpaid months as skipped
+    Given I have stopped "Rent"
+    When I go to October 2026
+    Then the "Rent" row shows "Skipped"
+    When I go to December 2026
+    Then "Rent" is not listed under Upcoming
+
+  @build-b
+  Scenario: A month of a rule can be paid with several instruments
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    When I open the "Cashflow" tab
+    And I tap the "Rent" row
+    And I choose "Completed" for "Status"
+    And I choose "HDFC Regalia ••4321" for "Paid with"
+    And I tap "+ Add another instrument"
+    And I fill "Amount 1" with "20000"
+    And I choose "GPay" for "Paid with 2"
+    And I fill "Amount 2" with "4000"
+    And I tap "Mark completed"
+    Then the "Rent" row shows "− ₹24,000"
+    And the "Rent" row shows "Credit Card · HDFC Regalia ••4321 + 1 more"

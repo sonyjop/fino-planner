@@ -3,12 +3,12 @@ Feature: Recurring rule lifecycle
   I want to set up a rule once and adjust it as life changes
   So that my future months are planned without re-typing, and my past stays true
 
-  A rule's content (name, sub-category, type, amount, schedule, end date, instrument)
-  never changes in place. Changing the amount, schedule, end date or instrument
-  creates the next version of the same rule, effective from a date I pick. Changing
-  the name, sub-category or type starts a brand-new rule and cancels the old one.
-  Pause, resume and cancel change the status in place and never create a version.
-  (architecture.md §2.4)
+  A rule is a group of versions. Its name, sub-category and type are fixed when it is
+  created. Changing the amount, schedule, end date, instrument or start date saves a
+  version: keeping the current version's start date corrects that version, and a later
+  start date starts a new one. Versions never overlap. A change can't start in or before
+  a month that is already recorded. Pause, resume and stop change the rule's status and
+  never create a version. (architecture.md §2.4)
 
   Background:
     Given today is 2 November 2026
@@ -117,7 +117,21 @@ Feature: Recurring rule lifecycle
       | Amount       |
       | Day of Month |
 
-  # --- Editing content ---
+  Scenario: An end date before the start date is refused
+    When I tap "+ Add recurring rule"
+    And I fill "Rule Name" with "Course"
+    And I fill "Amount" with "3000"
+    And I choose "Lifestyle › Hobbies" for "Sub-category"
+    And I fill "Day of Month" with "10"
+    And I pick 1 December 2026 in "Start Date"
+    And I choose "Has an end date" for "Duration"
+    And I pick 30 November 2026 in "End Date"
+    And I tap "Add rule"
+    Then I see "The end date can't be before the start date."
+    And the sheet stays open
+    And no rule is added
+
+  # --- The edit form ---
 
   Scenario: The edit form says what a save will do
     Given these recurring rules exist:
@@ -125,18 +139,41 @@ Feature: Recurring rule lifecycle
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
     When I tap the "Rent" rule row
     Then a sheet titled "Edit recurring rule · v1" opens over the screen
-    And I see an "Effective From" field showing 2 November 2026
-    And I do not see a "Start Date" field
-    And I see "This save creates version 2, effective from the date above. Earlier months already on the books keep their original terms."
+    And the "Start Date" field shows 1 September 2026
+    And I do not see an "Effective From" field
+    And I see "Keep the start date to correct version 1, or pick a later date to start version 2. Recorded months keep their terms."
     And I see a "Save rule" button
 
-  Scenario: Changing the amount creates the next version of the same rule
+  Scenario: Name, sub-category and type can't be changed
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    When I tap the "Rent" rule row
+    Then the "Rule Name" field is disabled
+    And the "Sub-category" field is disabled
+    And the "Type" field is disabled
+    And I see "Name, sub-category and type can't be changed. Add a new rule instead."
+
+  Scenario: Saving without changes creates nothing
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    When I tap the "Rent" rule row
+    And I tap "Save rule"
+    Then I see "No changes to save"
+    And the sheet stays open
+    When I tap "Close"
+    Then the "Rent" rule row shows "v1"
+
+  # --- Changing a rule ---
+
+  Scenario: A change from a later date starts the next version
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
     When I tap the "Rent" rule row
     And I fill "Amount" with "25000"
-    And I pick 1 December 2026 in "Effective From"
+    And I pick 1 December 2026 in "Start Date"
     And I tap "Save rule"
     Then the rules list shows "Rent" once, as "v2"
     And the "Rent" rule row shows "₹25,000"
@@ -145,7 +182,7 @@ Feature: Recurring rule lifecycle
     When I tap "Next month"
     Then the "Rent" row shows "− ₹25,000"
 
-  Scenario Outline: Other changes that create a new version of the same rule
+  Scenario Outline: Other changes that save a new version
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
@@ -154,6 +191,7 @@ Feature: Recurring rule lifecycle
       | Net Banking  | SBI Savings | 1234   |
     When I tap the "Rent" rule row
     And I change <change>
+    And I pick 1 December 2026 in "Start Date"
     And I tap "Save rule"
     Then the rules list shows "Rent" once, as "v2"
 
@@ -164,6 +202,79 @@ Feature: Recurring rule lifecycle
       | "Paid with" to "SBI Savings ••1234" |
       | "Duration" to "Has an end date"     |
 
+  Scenario: Keeping the start date corrects the version
+    Given these recurring rules exist:
+      | Name      | Type    | Amount | Sub-category                    | Repeats | Day | Start date |
+      | Broadband | Expense | 3500   | Essentials › Mobile & Internet  | Monthly | 18  | 2026-11-02 |
+    When I tap the "Broadband" rule row
+    And I fill "Amount" with "3400"
+    And I tap "Save rule"
+    Then the rules list shows "Broadband" once, as "v2"
+    When I tap the "Broadband" rule row
+    And I tap "1 previous version"
+    Then I see "v1 · ₹3,500"
+    And I see "Replaced — never applied"
+    When I tap "Close"
+    And I open the "Cashflow" tab
+    Then the "Broadband" row shows "− ₹3,400"
+    And Upcoming lists "Broadband" once
+
+  Scenario: Changing only the start date moves the rule
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    When I tap the "Rent" rule row
+    And I pick 1 October 2026 in "Start Date"
+    And I tap "Save rule"
+    Then the rules list shows "Rent" once, as "v2"
+    When I open the "Cashflow" tab
+    And I go to September 2026
+    Then "Rent" is not listed under Upcoming
+    When I go to October 2026
+    Then "Rent" is listed under Upcoming
+
+  Scenario: A change can't start in or before a recorded month
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    And I have completed the November 2026 occurrence of "Rent"
+    When I tap the "Rent" rule row
+    Then I see "Earliest start date: 01 Dec 2026 — November 2026 is already recorded."
+    When I fill "Amount" with "25000"
+    And I pick 1 November 2026 in "Start Date"
+    And I tap "Save rule"
+    Then I see "Choose a start date on or after 01 Dec 2026."
+    And the sheet stays open
+    When I pick 1 December 2026 in "Start Date"
+    And I tap "Save rule"
+    Then the rules list shows "Rent" once, as "v2"
+
+  Scenario: A scheduled change that hasn't started is replaced by a new one
+    Given these recurring rules exist:
+      | Name   | Type   | Amount | Sub-category    | Repeats | Day | Start date |
+      | Salary | Income | 100000 | Income › Salary | Monthly | 1   | 2026-11-01 |
+    And I have changed the amount of "Salary" to 150000 effective 1 February 2027
+    And I have completed the January 2027 occurrence of "Salary"
+    When I tap the "Salary" rule row
+    And I fill "Amount" with "200000"
+    And I tap "Save rule"
+    Then the rules list shows "Salary" once, as "v3"
+    When I tap the "Salary" rule row
+    And I tap "2 previous versions"
+    Then I see "v2 · ₹1,50,000"
+    And I see "Replaced — never applied"
+    And I see "v1 · ₹1,00,000"
+    And I see "01 Nov 2026 – 31 Jan 2027"
+    When I tap "Close"
+    And I open the "Cashflow" tab
+    And I go to December 2026
+    Then the "Salary" row shows "+ ₹1,00,000"
+    When I go to January 2027
+    Then "Salary" is listed under Completed
+    And the "Salary" row shows "+ ₹1,00,000"
+    When I go to February 2027
+    Then the "Salary" row shows "+ ₹2,00,000"
+
   Scenario: A new version keeps the rule's status
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
@@ -171,26 +282,10 @@ Feature: Recurring rule lifecycle
     And I have paused "Rent"
     When I tap the "Rent" rule row
     And I fill "Amount" with "25000"
+    And I pick 1 December 2026 in "Start Date"
     And I tap "Save rule"
     Then the "Rent" rule row shows "v2"
     And the "Rent" rule row shows status "Paused"
-
-  Scenario Outline: Changing name, sub-category or type starts a new rule
-    Given these recurring rules exist:
-      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
-      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
-    When I tap the "Rent" rule row
-    And I change <change>
-    And I tap "Save rule"
-    Then the rules list shows <count> rules
-    And the old rule row shows status "Cancelled" and "v1"
-    And the new rule row shows status "Active" and "v1"
-
-    Examples:
-      | change                                            | count |
-      | "Rule Name" to "Flat rent"                        | 2     |
-      | "Sub-category" to "Housing › Society Maintenance" | 2     |
-      | "Type" to "Income"                                | 2     |
 
   # --- Status ---
 
@@ -226,28 +321,47 @@ Feature: Recurring rule lifecycle
     When I tap the "Rent" rule row
     Then I do not see "previous version"
 
-  Scenario: Cancelling a rule
+  Scenario: Stopping a rule makes it read-only
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
     When I tap the "Rent" rule row
-    And I tap "Cancel rule"
-    Then the "Rent" rule row shows status "Cancelled"
+    And I tap "Stop rule"
+    Then the "Rent" rule row shows status "Stopped"
     When I tap the "Rent" rule row
-    Then I see "Rule is cancelled"
-    And I do not see a "Pause" button, a "Resume" button or a "Cancel rule" button
+    Then I see "Rule is stopped"
+    And the "Amount" field is disabled
+    And I do not see a "Save rule" button, a "Pause" button, a "Resume" button or a "Stop rule" button
     And I see a "Delete rule" button
 
-  Scenario: A rule expires once its end date has passed
+  Scenario: A rule becomes inactive once its end date has passed
     Given these recurring rules exist:
       | Name   | Type    | Amount | Sub-category        | Repeats | Day | Start date | End date   |
       | Course | Expense | 3000   | Lifestyle › Hobbies | Monthly | 10  | 2026-06-01 | 2026-10-31 |
-    Then the "Course" rule row shows status "Expired"
+    Then the "Course" rule row shows status "Inactive"
     When I tap the "Course" rule row
-    Then I see "Rule has expired — past its end date"
-    And I do not see a "Pause" button or a "Cancel rule" button
+    Then I see "Rule has ended — past its end date"
+    And I do not see a "Pause" button
+    And I see a "Save rule" button
 
-  Scenario: A never-ending rule does not expire
+  Scenario: Extending a rule that has ended makes it active again
+    Given these recurring rules exist:
+      | Name   | Type    | Amount | Sub-category        | Repeats | Day | Start date | End date   |
+      | Course | Expense | 3000   | Lifestyle › Hobbies | Monthly | 10  | 2026-06-01 | 2026-10-31 |
+    When I tap the "Course" rule row
+    And I pick 31 March 2027 in "End Date"
+    And I pick 2 November 2026 in "Start Date"
+    And I tap "Save rule"
+    Then the "Course" rule row shows status "Active"
+    And the "Course" rule row shows "v2"
+    When I open the "Cashflow" tab
+    Then "Course" is listed under Upcoming
+    When I go to March 2027
+    Then "Course" is listed under Upcoming
+    When I go to April 2027
+    Then "Course" is not listed under Upcoming
+
+  Scenario: A never-ending rule never becomes inactive
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2020-01-01 |
@@ -259,7 +373,7 @@ Feature: Recurring rule lifecycle
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
-    And I have changed the amount of "Rent" to 25000
+    And I have changed the amount of "Rent" to 25000 effective 1 December 2026
     When I tap the "Rent" rule row
     And I tap "Delete rule"
     Then the sheet is closed
@@ -268,13 +382,12 @@ Feature: Recurring rule lifecycle
     And I go to December 2026
     Then "Rent" is not listed under Upcoming
 
-  Scenario: Deleting a rule keeps what was already completed
+  Scenario: A rule with recorded months can't be deleted
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
       | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
     And I have completed the October 2026 occurrence of "Rent"
     When I tap the "Rent" rule row
-    And I tap "Delete rule"
-    And I open the "Cashflow" tab
-    And I go to October 2026
-    Then "Rent" is listed under Completed
+    Then I do not see a "Delete rule" button
+    And I see "This rule has recorded months, so it can't be deleted. Stop it instead."
+    And I see a "Stop rule" button

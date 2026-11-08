@@ -2,12 +2,13 @@ import { defineConfig } from '@playwright/test';
 import { defineBddConfig } from 'playwright-bdd';
 
 // The Gherkin features are the UI contract (features/README.md); playwright-bdd turns each
-// scenario into a Playwright test. @unit scenarios can't be reached through the UI.
+// scenario into a Playwright test. @unit scenarios can't be reached through the UI;
+// @build-b scenarios wait for Build B (features/README.md).
 const testDir = defineBddConfig({
   features: '_bmad-output/planning-artifacts/features/*.feature',
   steps: 'e2e/**/*.ts',
   outputDir: 'e2e/.features-gen',
-  tags: 'not @unit',
+  tags: 'not @unit and not @build-b',
 });
 
 const PORT = 5179;

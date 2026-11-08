@@ -3,8 +3,10 @@ Feature: Recurring rules screen
   I want to see all my recurring rules, find one quickly and check its history
   So that I trust what the app plans for me
 
-  Lists the current version of every rule, with search and status filters. Each
-  rule opens in a sheet that also shows its earlier versions, read-only.
+  Lists the latest version of every rule, with search and status filters. Each rule
+  opens in a sheet that also shows its earlier versions, read-only, with the dates each
+  one applied. A status is Active, Paused, Stopped, or Inactive once the rule's end date
+  has passed. (architecture.md §2.4)
   (recurring-rules-lifecycle.feature covers creating and changing rules.)
 
   Background:
@@ -70,9 +72,9 @@ Feature: Recurring rules screen
       | Netflix | Expense | 649    | Lifestyle › OTT/Streaming Subscriptions | Monthly | 1   | 2026-09-01 |
       | Gym     | Expense | 1500   | Lifestyle › Gym & Fitness               | Monthly | 10  | 2026-09-01 |
     And I have paused "Netflix"
-    And I have cancelled "Gym"
+    And I have stopped "Gym"
     When I open the "Rules" tab
-    Then the filter chips read "All 3", "Active 1", "Paused 1", "Cancelled 1", "Expired 0"
+    Then the filter chips read "All 3", "Active 1", "Paused 1", "Stopped 1", "Inactive 0"
 
   Scenario Outline: Filtering by status
     Given these recurring rules exist:
@@ -82,7 +84,7 @@ Feature: Recurring rules screen
       | Gym     | Expense | 1500   | Lifestyle › Gym & Fitness               | Monthly | 10  | 2026-09-01 |            |
       | Course  | Expense | 3000   | Lifestyle › Hobbies                     | Monthly | 10  | 2026-06-01 | 2026-10-31 |
     And I have paused "Netflix"
-    And I have cancelled "Gym"
+    And I have stopped "Gym"
     When I open the "Rules" tab
     And I tap the "<chip>" filter chip
     Then the rules list shows only "<rule>"
@@ -91,8 +93,8 @@ Feature: Recurring rules screen
       | chip      | rule    |
       | Active    | Rent    |
       | Paused    | Netflix |
-      | Cancelled | Gym     |
-      | Expired   | Course  |
+      | Stopped   | Gym     |
+      | Inactive  | Course  |
 
   Scenario: Search and a filter work together
     Given these recurring rules exist:
@@ -126,6 +128,14 @@ Feature: Recurring rules screen
     When I tap the "Rent" rule row
     Then I see "Last executed: 05 Oct 2026 · Next due: 05 Nov 2026"
 
+  Scenario: The next due date skips a month that's already recorded
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    And I have completed the November 2026 occurrence of "Rent"
+    When I open the "Rules" tab
+    Then the "Rent" rule row shows "Last: 05 Nov 2026 · Next: 05 Dec 2026"
+
   Scenario: A rule that isn't active has no next due date
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
@@ -156,7 +166,7 @@ Feature: Recurring rules screen
     When I tap "v1 · ₹24,000"
     Then a sheet titled "Version 1 — read only" opens over the screen
     And I see "₹24,000"
-    And I see "01 Sep 2026 – 01 Dec 2026"
+    And I see "01 Sep 2026 – 30 Nov 2026"
     And there are no fields to edit and no "Save rule" or "Delete rule" button
     When I tap "← Back to current version"
     Then a sheet titled "Edit recurring rule · v2" opens over the screen

@@ -1,7 +1,7 @@
 ---
 title: Personal Finance Planner — Architecture (v1)
 status: validated
-updated: 2026-10-01
+updated: 2026-11-08
 ---
 
 # Personal Finance Planner — Design Document (v1)
@@ -106,8 +106,8 @@ interface Transaction {
   statusKind: 'planned' | 'actual';
   instrumentId?: string;        // → MetadataItem.id under a 'paymentMode' group; payment mode is derived
   notes?: string;
-  ruleId?: string;               // exact rule VERSION that spawned this
-  ruleGroupId?: string;          // full rule LINEAGE — survives rule edits (see 2.4)
+  ruleId?: string;               // the rule VERSION whose terms it was recorded under (see 2.4)
+  ruleGroupId?: string;          // the rule GROUP — stable across versions (see 2.4)
   occurrenceMonthKey?: string;   // 'YYYY-MM' the rule scheduled this occurrence for; set exactly when ruleGroupId is, never changed, indexed (see 2.5)
   monthKey: string;              // 'YYYY-MM', indexed
   year: number;                   // indexed
@@ -116,74 +116,104 @@ interface Transaction {
 }
 ```
 
-### 2.4 Recurring Rule — versioned content, mutable status
+### 2.4 Recurring rule — a group of versions
 
-**Content** (name, description, type, category, amount, schedule, endDate) is immutable — every content edit produces a new row, never an in-place update. **Status** is the one deliberate exception: pause/resume/cancel mutate the current row's `status` **in place**, with no new version, no history entry (rule-usecase.xt #2 lists only amount/date/frequency as version-triggering — status isn't one of them).
+Behaviour is specified in `features/recurring-rules-lifecycle.feature` and `features/recurring-rules-ui.feature`. Redesigned on 2026-11-08, after manual testing showed that version selection was broken (bugs 1, 2 and 4 in `implementation-artifacts/v1-todo.md`). Each rule below was agreed with Sony.
 
-**Status** (`RuleStatus`):
-
-| Status | Meaning | Set by |
-|---|---|---|
-| `active` | Normal — contributes computed occurrences going forward. | Create; Resume |
-| `paused` | Temporarily suspended — contributes nothing until resumed. | User (Pause) |
-| `cancelled` | Terminal — user-cancelled, *or* the automatic result of a chain-break's old lineage. Contributes nothing, ever again. | User (Cancel); automatic on chain-break |
-| `deprecated` | Automatic — superseded by a newer version in the *same* lineage. Still contributes occurrences for any "gap" months its window covers that the newer version doesn't reach yet. | Automatic on an in-lineage revision |
-| `expired` | Automatic, stored (not merely computed) — today has passed this rule's own `endDate`. Informational: the `endDate` itself already bounds which months produce an occurrence (§2.5), so this status doesn't need to gate anything further. | `RuleService.list()`, lazily, the first time it notices |
-
-Two outcomes for a *content* edit, depending on what changed:
-
-- **New version, same lineage** — amount or schedule (`dayOfMonth`/cadence) changed. Gets the next `version` number, same `ruleGroupId`, `effectiveFrom` = the date you pick (defaults to today). The superseded row's `effectiveTo` is set to that same date (exclusive), `supersedesId` links back, **and its `status` is force-set to `deprecated`** regardless of what it was.
-- **New lineage entirely** — **`name`, `subCategoryId`, or `type`** changed. Gets a brand-new `ruleGroupId`, `version: 1`, no `supersedesId`, no `effectiveTo` (a separate lineage, not a closed date range). The new lineage's initial `status` **inherits** the old lineage's pre-supersede status. The **old** lineage's current row is **force-set to `cancelled`** — terminal, unlike `deprecated`. `description` or `instrumentId` changing alone is non-breaking — a new version in the same lineage, like amount/schedule.
+A rule is a **group** with one or more **versions**. The group says what the rule is and whether it runs. Each version holds the terms for one date range.
 
 ```ts
-interface RecurringRule {
-  id: string;                    // unique per version
-  ruleGroupId: string;           // stable across versions in one lineage
-  version: number;                // 1-based within the group
-  effectiveFrom: string;          // ISO date — when this version starts applying
-  effectiveTo?: string;           // ISO date, exclusive — set once superseded within the lineage
-  supersedesId?: string;          // previous version's id, same group
-
-  name: string;                   // chain-breaking if changed
-  description?: string;
-  type: 'income' | 'expense';      // chain-breaking if changed
-  subCategoryId: string;            // chain-breaking if changed ("tag"); category derived
-  instrumentId?: string;            // versions, doesn't break chain; pre-fills completed occurrences
-
-  amount: number;                   // versions, doesn't break chain
-  repeats: 'monthly' | 'quarterly' | 'yearly';
-  dayOfMonth?: number;               // for 'monthly' and 'quarterly'
-  monthOfYear?: number;               // 'yearly': fires in this month. 'quarterly': start month (fires every 3rd month from here)
-  startDate: string;
-  endDate?: string;                   // undefined = never-ending; bounds which months produce an occurrence
-  status: 'active' | 'paused' | 'cancelled' | 'deprecated' | 'expired';
-
+interface RuleGroup {
+  id: string;
+  name: string;                  // fixed at creation
+  type: 'income' | 'expense';    // fixed at creation
+  subCategoryId: string;         // fixed at creation; the category is derived (§2.2)
+  status: 'active' | 'paused' | 'stopped';   // set by the user; "Inactive" is derived (G1)
+  startsOn: string;              // first day of the earliest applied version
+  endsOn?: string;               // last day of the latest version; none = never ending
+  revision: number;              // +1 on every save; guards against two saves at once (V9)
   createdAt: string;
   updatedAt: string;
 }
+
+interface RuleVersion {
+  id: string;                    // what a recorded month's ruleId points at
+  ruleGroupId: string;
+  version: number;               // 1, 2, 3… unique and consecutive in the group, never reused
+  state: 'latest' | 'old' | 'replaced';      // exactly one 'latest' per group
+  startDate: string;             // first day in force, inclusive
+  endDate?: string;              // last day in force, inclusive; none = open-ended
+  amount: number;
+  instrumentId?: string;         // default instrument, pre-filled when a month is completed
+  repeats: 'monthly' | 'quarterly' | 'yearly';
+  dayOfMonth: number;            // 1–31, clamped to the month's last day
+  monthOfYear?: number;          // yearly: its month; quarterly: the first month of the cycle
+  createdAt: string;
+}
 ```
 
-`RuleRepository` exposes `save` (always an insert of a new row for content) and reads, plus exactly one mutation: `updateStatus(id, status)` — the single, narrow exception to immutability, scoped to that one field. `status` is one of the *clear* (unencrypted) columns on the stored record (§8.1), so this mutation never touches `cipherPayload`.
+A **recorded month** is a month for which a stored transaction of the rule exists, identified by `ruleGroupId` + `occurrenceMonthKey` (§2.5): completed, completed and then set back to planned, or skipped (Build B). It keeps the terms it was recorded under, whatever later versions say.
 
-### 2.5 Rule execution — computed, never stored
+**The group**
 
-**Rule-derived planned occurrences are never persisted.** Every time a month is viewed, `computeVirtualPlannedTransactions(allRuleVersions, year, month)` — a pure function, no I/O — recomputes them fresh from whatever the rules currently say. There is nothing to keep in sync, migrate, or dedupe, because nothing is ever written until something becomes concrete.
+- **G1 — Status.** `active`, `paused` and `stopped` are stored and set by the user (Pause, Resume, Stop rule). **Inactive** is derived and never stored: the group's `endsOn` is before today. The status shown is Stopped, else Inactive, else Paused or Active.
+- **G2 — Identity is fixed.** Name, type and sub-category are set when the rule is created and never change. To change one, delete the rule while nothing is recorded, or stop it and add a new rule.
+- **G3 — Paused and stopped rules plan nothing**, in any month. Recorded months always stay. Resume returns a paused rule to active. Stopped is final, and the rule becomes read-only. *(Build B: pausing or stopping first records past-due unpaid months as skipped, and resuming records the months that fell due while paused as skipped.)*
+- **G4 — Delete** removes the group and every version. It is allowed only while the rule has no recorded months; after that, the rule can only be stopped.
 
-Per rule group, for a target month:
+**Versions**
 
-1. Find the version whose window covers the month: `effectiveFrom <= monthStart`, `(!effectiveTo || effectiveTo > monthStart)`, **and** `(!endDate || endDate >= monthStart)`. If none does, this group contributes nothing.
-2. If that version's `status` is `paused` or `cancelled`, contribute nothing — regardless of its window. `active`, `deprecated`, and `expired` all may contribute; `deprecated` naturally only wins the month-1 check for gap months before a newer version's `effectiveFrom`, and `expired` is already bounded by its own `endDate` in step 1, so neither needs a separate carve-out.
-3. Otherwise compute the occurrence date and emit a virtual `Transaction`: `statusKind: 'planned'`, `id: `virtual:${ruleId}:${monthKey}`` (synthetic — recognizable, deterministic, never written to Dexie), `ruleId`/`ruleGroupId` set for traceability, `occurrenceMonthKey` = the month itself.
+- **V1 — Create.** Creating a rule creates the group (`active`) and v1 (`latest`) from its start date and optional end date.
+- **V2 — Exclusive ranges.** Versions apply over inclusive date ranges, and the ranges of applied (`latest` and `old`) versions never overlap. A `replaced` version applies to no day; it stays only as history.
+- **V3 — A new version.** Saving changes with start date S makes vN+1 the `latest`. The version in force the day before S becomes `old` and ends on S − 1, or keeps its own end date if that is earlier. vN+1 keeps the planned end date unless it is changed.
+- **V4 — Earliest start, and replacing.** S must be on or after the first day of the month after the rule's last recorded month; there is no limit while nothing is recorded. An earlier S is refused, with the earliest allowed date. Every version that starts on or after S becomes `replaced`. Because of the earliest-date limit, a replaced version never has recorded months.
+- **V5 — The edit form's Start Date** is pre-filled with the latest version's start date.
+  - Keep it and change the terms: the latest version is corrected, which means it is replaced by a copy with the new terms (V4).
+  - Pick a later date: a new version starts on that date (V3).
+  - Change only the date: the latest version moves to that date. A later date replaces it, and the version before it (if any) runs until the day before. An earlier date replaces it under V4.
+  - Change nothing: nothing is saved ("No changes to save").
+- **V6 — Extending a rule that has ended** is a new version with a later end date, starting on or after the day after the old end. V3 keeps the old end date, so the months in between plan nothing. The rule is no longer inactive once `endsOn` is in the future.
+- **V7 — Version numbers** are unique and consecutive within the group and never reused. Replaced versions keep their numbers.
+- **V8 — Validation** happens in the domain, not only in the form: amount above 0; day of month 1–31; a month (1–12) for quarterly and yearly rules; end date on or after the start date; name not empty; the sub-category and instrument exist; S within V4's limit.
+- **V9 — Every save is all-or-nothing.** Create, change, pause, resume, stop and delete each write in one database transaction. A save is refused, writing nothing, if the group's `revision` changed since it was read, for example by another tab.
 
-`TransactionService.getForMonth(year, month)` merges this with whatever's genuinely stored for the month (adhoc planned entries, and anything completed). A virtual occurrence is suppressed when a stored row claims its **identity**, `ruleGroupId` + `occurrenceMonthKey`, wherever that row's date now sits. Claimants are found by the `occurrenceMonthKey` index, not the `monthKey` one. A completed occurrence whose date is edited into another month therefore still claims its origin month, and the month it moved into keeps its own occurrence. The row itself is bucketed by its date, so its planned and actual amounts move with it. `BalanceService.buildAnnualSummary` uses the same merge with the FY's claimants.
+**Where the rules live.** Everything above is pure code in `src/domain/rules.ts`, with no storage and no UI. It works on a *snapshot* (one group, its versions and its recorded months), and each `plan…` function returns a *change set*: everything one save writes.
 
-**Completing** a virtual occurrence is the *only* way it ever becomes a real row: `TransactionService.create()` is called with its `ruleId`/`ruleGroupId`/`occurrenceMonthKey` carried over and `statusKind: 'actual'`. `create` rejects a `ruleGroupId` without `occurrenceMonthKey`, and `update` can't change any of the three. A write that adds or removes a claim (create, delete) also refreshes the FY summary of the occurrence month. Editing a virtual occurrence without completing it isn't supported (rule-usecase.xt) — change the rule itself for future occurrences, or complete this one.
+| Function | Rules |
+|---|---|
+| `validateRule(input)` | V8 |
+| `earliestStart(snapshot)` | V4; also gives the form its earliest date |
+| `planCreate(input)` | V1 |
+| `planRevision(snapshot, changes, startDate)`: no change, refused (with the reason and earliest date), or a change set | V3–V6 |
+| `planPause`, `planResume`, `planStop` | G1, G3 |
+| `planDelete(snapshot)` | G4 |
+| `versionInForceOn(versions, date)` | V2 |
+| `occurrenceFor(snapshot, year, month)` | §2.5 |
+| `nextDueDate(snapshot, from)` | §2.5 |
+| `ruleStatus(group, today)` | G1 |
 
-This design is what makes a chain-break trivial: the old (now `cancelled`) lineage contributes nothing from the moment it's cancelled, in *any* month, so there's no double-computation risk with the new lineage — no migration, no predecessor-chain lookup, no concurrency guard needed anywhere in this path, because nothing is ever written for a still-planned occurrence in the first place. A `Transaction` only ever exists in Dexie once it's real: an adhoc entry, or something completed.
+`RuleService` loads a snapshot, calls the planner and hands the change set to `ruleRepository.commit` (§5). It holds no rule logic of its own.
 
-**Amounts** (`features/transactions.feature`): a planned row records `plannedAmount`. Creating a row directly as completed with no rule behind it records `plannedAmount: 0` and `actualAmount` = the entered value. Completing a planned row, whether stored or virtual, keeps `plannedAmount`; `actualAmount` defaults to it unless edited. Moving back to planned clears `actualAmount` and leaves `plannedAmount` as it was. A virtual occurrence carries the rule version's `amount` as `plannedAmount`.
+### 2.5 Rule months — computed, never stored
 
-**Annual Summary note**: rule occurrences are still never stored. The FY summary (§7) is a separate *derived* document: persisted, and recomputed by an event handler after every transaction or rule write. Rule occurrences only ever feed into that aggregate; none is ever written as a transaction.
+Behaviour is specified in `features/recurring-rules-materialization.feature`.
+
+**Planned occurrences are never persisted.** Each time a month is shown, `occurrenceFor(snapshot, year, month)`, a pure function with no I/O, works out the group's occurrence for that month from its versions:
+
+1. **M1 —** If the group is paused or stopped, or the month doesn't overlap `startsOn`–`endsOn`, there is nothing. This is decided from the group alone, without reading versions. If the month is recorded, the stored entry stands instead of any computed one (see the merge below).
+2. **M2 —** A version applies to the month when it isn't `replaced`, its schedule falls in that month, it starts on or before the month's last day, and its due date that month is on or before its end date. So a version applies to the month it starts in even when its due day comes before its start date: a rule created on 7 November for the 1st plans 1 November.
+3. **M3 —** If several versions apply, the newest wins. The occurrence falls on its due date (the day clamped to the month's length), with `plannedAmount` = its amount, `instrumentId` = its default instrument, `ruleId` = its id, its `ruleGroupId`, and `occurrenceMonthKey` = the month. Its synthetic id, `virtual:<ruleId>:<monthKey>`, is never written.
+4. **M4 (Build B) —** Completing a month records earlier months of the same rule as skipped when they are past due and still unpaid, back to the last recorded month or the rule's start, each linked to the version that applied that month. A month can also be skipped by hand, and a skip is undone by deleting it.
+
+**Next due** is the first occurrence on or after today whose month isn't recorded. **Last executed** is the newest date among the rule's completed months.
+
+`TransactionService.getForMonth(year, month)` merges the computed occurrences with whatever is stored for the month: one-off entries, and recorded months. A computed occurrence is dropped when a stored row claims its **identity**, `ruleGroupId` + `occurrenceMonthKey`, wherever that row's date now sits. Claimants are found by the `occurrenceMonthKey` index, not the `monthKey` one. A completed occurrence whose date is edited into another month therefore still claims its origin month, and the month it moved into keeps its own occurrence. The row itself is bucketed by its date, so its planned and actual amounts move with it. `BalanceService.buildAnnualSummary` uses the same merge with the FY's claimants.
+
+**Completing** is the only way an occurrence becomes a stored row. `OccurrenceService.complete` creates it with `ruleId`, `ruleGroupId` and `occurrenceMonthKey` carried over and `statusKind: 'actual'`; `update` can't change those three. A write that adds or removes a claim (complete, delete) also refreshes the FY summary of the occurrence month. Editing an occurrence without completing it isn't supported: change the rule for future months, or complete this one.
+
+**Amounts** (`features/transactions.feature`): a planned row records `plannedAmount`. Creating a row directly as completed, with no rule behind it, records `plannedAmount: 0` and `actualAmount` = the entered value. Completing a planned row, stored or computed, keeps `plannedAmount`; `actualAmount` defaults to it unless edited. Moving back to planned clears `actualAmount` and leaves `plannedAmount` as it was.
+
+**Annual Summary note**: the FY summary (§7) is a separate *derived* document: persisted, and recomputed by an event handler after every transaction or rule write. Rule occurrences only ever feed into that aggregate; none is ever written as a transaction.
 
 ---
 
@@ -207,7 +237,8 @@ src/
                             # InstrumentFormSheet
   stores/                  # Zustand: uiStore, transactionStore, ruleStore,
                             # metadataStore, annualSummaryStore
-  services/                # TransactionService, RuleService, RuleEngineService,
+  domain/                  # pure business rules, no storage or UI — rules.ts (§2.4)
+  services/                # TransactionService, OccurrenceService, RuleService, RuleEngineService,
                             # MetadataService, BalanceService, SyncService
   repositories/
     interfaces/             # TransactionRepository, RuleRepository, MetadataRepository
@@ -301,21 +332,41 @@ graph LR
 ```ts
 interface TransactionRepository {
   getByMonth(year: number, month: number): Promise<Transaction[]>;
+  getByMonthRange(fromMonthKey: string, toMonthKey: string): Promise<Transaction[]>;
+  getByOccurrenceMonthRange(fromMonthKey: string, toMonthKey: string): Promise<Transaction[]>;
   getById(id: string): Promise<Transaction | undefined>;
-  getByRuleId(ruleId: string): Promise<Transaction[]>;
-  getByRuleGroupId(ruleGroupId: string): Promise<Transaction[]>;   // full lineage history
+  getByRuleGroupId(ruleGroupId: string): Promise<Transaction[]>;   // a rule's recorded months
   save(tx: Transaction): Promise<void>;
   delete(id: string): Promise<void>;
 }
-// RuleRepository (save = insert-only for content, plus updateStatus — see 2.4),
-// MetadataRepository follow the same read/write shape
+
+interface RuleRepository {
+  getGroups(): Promise<RuleGroup[]>;
+  getGroup(id: string): Promise<RuleGroup | undefined>;
+  getVersions(ruleGroupId: string): Promise<RuleVersion[]>;        // ordered by version number
+  getAllVersions(): Promise<RuleVersion[]>;
+  getVersion(id: string): Promise<RuleVersion | undefined>;
+  /** One database transaction. Throws RuleConflictError, writing nothing, if the group's revision moved. */
+  commit(change: RuleChangeSet): Promise<void>;
+}
+
+interface RuleChangeSet {
+  expectedRevision?: number;     // the revision the plan was made from; absent when creating
+  group?: RuleGroup;             // written with revision + 1
+  versions?: RuleVersion[];      // new versions, and existing ones with a new end date or state
+  deleteGroupId?: string;        // removes the group and all its versions
+  transactions?: Transaction[];  // Build B: skipped months, written in the same transaction
+}
+// MetadataRepository follows the plain read/write shape.
 ```
+
+Rules are written only through `commit` (§2.4 V9). The encrypting repository encrypts every record **before** opening the database transaction, because the browser closes an IndexedDB transaction that waits on Web Crypto. Inside the transaction it re-reads the group's `revision`, a clear column, and writes everything or nothing.
 
 ---
 
 ## 6. Persistence
 
-### 6.1 Dexie schema (v1 → v4)
+### 6.1 Dexie schema (v1 → v5)
 
 ```ts
 db.version(1).stores({
@@ -341,6 +392,14 @@ db.version(3).stores({
 // v4 — rule occurrences are claimed by identity (§2.5). Index addition only.
 db.version(4).stores({
   transactions: 'id, monthKey, year, ruleId, ruleGroupId, occurrenceMonthKey, subCategoryId, statusKind, updatedAt',
+});
+
+// v5 — a rule becomes a group plus versions (§2.4). The old `rules` table is dropped. The app
+// starts from a clean database (no data upgrade), so existing site data is cleared once.
+db.version(5).stores({
+  rules: null,
+  ruleGroups: 'id, status, updatedAt',
+  ruleVersions: 'id, ruleGroupId, [ruleGroupId+version], state, startDate',
 });
 ```
 
@@ -376,8 +435,8 @@ Behaviour is specified in `features/annual-summary.feature`.
 **Data layer — persisted, event-driven summary document**: the screen reads one `FiscalYearSummary` document per FY from `fySummaries` (encrypted like transactions, §8.1). The document holds 12 months × {income, expense} × {planned, committed}, plus per-type totals keyed by `subCategoryId`. Rolling sub-categories up to their category, and resolving names, icons and colours, happens at render. A leaf never changes parent, so this roll-up is stable, Master Data edits show without a recompute, and unknown ids roll into "Uncategorised".
 
 - `TransactionService`/`RuleService` emit a domain event (`services/domainEvents.ts`) after every successful write. The emit is **awaited**, so a write resolves only once the summary is current.
-- `FiscalYearSummaryService` handles those events. A transaction write recomputes the FY of the old and new date, plus the FY of a rule occurrence's month when the write adds or removes its claim (create/delete, §2.5). A rule write (create/revise/status/delete) recomputes every stored FY plus the current FY, because a rule can shift occurrences in any year. The `list()` expiry stamp emits nothing, since it changes no occurrence.
-- Recompute = `BalanceService.buildAnnualSummary(fy)`: one rule read, one `getByMonthRange` over the FY, 12 × `computeVirtualPlannedTransactions` merged with stored rows (`mergeStoredWithVirtual`, shared with Cashflow), then the pure `summarizeFiscalYear`.
+- `FiscalYearSummaryService` handles those events. A transaction write recomputes the FY of the old and new date, plus the FY of a rule occurrence's month when the write adds or removes its claim (create/delete, §2.5). A rule write (create/revise/status/delete) recomputes every stored FY plus the current FY, because a rule can shift occurrences in any year.
+- Recompute = `BalanceService.buildAnnualSummary(fy)`: one read of the rule groups and versions, one `getByMonthRange` over the FY, 12 × `computeVirtualPlannedTransactions` merged with stored rows (`mergeStoredWithVirtual`, shared with Cashflow), then the pure `summarizeFiscalYear`.
 - A missing document is built on first read. Documents are derived data and never enter `syncOutbox`; each device rebuilds its own. Prior-FY data comes from local storage only in v1 (the Firestore fetch in §6.3 is future work).
 
 ---
@@ -393,7 +452,8 @@ Dexie/IndexedDB can't query ciphertext, so encryption is **field-level**, not wh
 | Entity | Encrypted (`cipherPayload`) | Clear (stays indexed) |
 |---|---|---|
 | `Transaction` | `title`, `plannedAmount`, `actualAmount`, `notes`, `instrumentId` | `id`, `monthKey`, `year`, `subCategoryId`, `statusKind`, `ruleId`, `ruleGroupId`, `occurrenceMonthKey`, `updatedAt` |
-| `RecurringRule` | `name`, `amount`, `description`, `instrumentId` | `id`, `ruleGroupId`, `version`, `subCategoryId`, `status`, `effectiveFrom`, `updatedAt` |
+| `RuleGroup` | `name`, `type`, `createdAt` | `id`, `subCategoryId`, `status`, `startsOn`, `endsOn`, `revision`, `updatedAt` |
+| `RuleVersion` | `amount`, `instrumentId`, `repeats`, `dayOfMonth`, `monthOfYear`, `createdAt` | `id`, `ruleGroupId`, `version`, `state`, `startDate`, `endDate` |
 | `MetadataGroup`/`MetadataItem` | — none | everything — labels only. Instruments hold a nickname + last 4 digits, never a full card/account number (§2.2) |
 
 **Trade-off, explicitly flagged**: anyone with direct IndexedDB access can still see *which categories* you transacted in, *when*, and *how many* transactions — but not titles, amounts, or notes. Full-record encryption would hide categories/dates too, but would also make month/status queries impossible without decrypting the entire table on every read. This is the standard practical middle ground for an encrypted local-first app; flag it if you want full-record encryption instead (bigger change: every list query becomes decrypt-then-filter in memory).
@@ -451,11 +511,13 @@ Firebase Auth (Google Sign-In) will primarily gate the **Firestore sync boundary
 
 None outstanding.
 
-1. ✅ Chain-breaking fields confirmed: `name`, `subCategoryId`, `type`. `description` or `instrumentId` alone is non-breaking.
+1. ~~Chain-breaking fields: `name`, `subCategoryId`, `type`.~~ Superseded on 2026-11-08: name, type and sub-category can't be changed at all (§2.4 G2).
 2. ✅ Annual Summary layout confirmed as proposed.
 3. ✅ No separate outbox-pruning concern — `syncOutbox` entries are deleted immediately on successful push (§5); eviction (§6.3) is entirely FY-boundary driven, not age-based.
 4. ✅ Local login confirmed as gate + encrypt-at-rest, alphanumeric passphrase (§8).
 5. ✅ Master Data (2026-10-01): status is fixed in code (no labels); transactions/rules store the sub-category and optional instrument only, with parents derived; archive-never-delete once used; type is independent of category; payment modes are fixed and system-defined, with user-managed instruments; payment info is descriptive only (no balances) in v1; no custom groups.
+6. ✅ Recurring rules redesigned (2026-11-08, §2.4–2.5), after manual testing found version selection broken: a group with a stored status and a derived Inactive; fixed name, type and sub-category; exclusive version date ranges; replaced versions; the earliest start after the last recorded month; each month follows the newest applicable version; all-or-nothing saves. Built as **Build A**.
+7. ⏳ **Build B**, specified before it starts: skipped months (§2.4 G3, §2.5 M4) and paying one transaction with several instruments.
 
 ---
 

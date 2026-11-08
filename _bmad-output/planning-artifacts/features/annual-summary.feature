@@ -112,13 +112,13 @@ Feature: Annual summary
     When I open the "Summary" tab
     Then the "May 2026" row shows expense planned 1,000 and done 0
 
-  Scenario: Paused and cancelled rules count nowhere
+  Scenario: Paused and stopped rules plan nothing
     Given these recurring rules exist:
       | Name | Type    | Amount | Sub-category              | Repeats | Day | Start date |
-      | Rent | Expense | 1000   | Housing › House Rent      | Monthly | 5   | 2026-01-01 |
-      | Gym  | Expense | 1500   | Lifestyle › Gym & Fitness | Monthly | 10  | 2026-01-01 |
+      | Rent | Expense | 1000   | Housing › House Rent      | Monthly | 5   | 2026-11-03 |
+      | Gym  | Expense | 1500   | Lifestyle › Gym & Fitness | Monthly | 10  | 2026-11-03 |
     And I have paused "Rent"
-    And I have cancelled "Gym"
+    And I have stopped "Gym"
     When I open the "Summary" tab
     Then the yearly totals show:
       |         | Planned | Committed |
@@ -196,6 +196,28 @@ Feature: Annual summary
       | Expense | ₹11,000 | ₹0        |
     When I tap "Next year"
     Then the "Apr 2027" row shows expense planned 2,000 and done 1,000
+
+  @build-b
+  Scenario: A skipped month counts as planned, never as committed
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And I have skipped the November 2026 occurrence of "Rent"
+    When I open the "Summary" tab
+    Then the "Nov 2026" row shows expense planned 1,000 and done 0
+
+  @build-b
+  Scenario: Pausing a rule keeps its past months as skipped, still counted as planned
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 1000   | Housing › House Rent | Monthly | 5   | 2026-01-01 |
+    And I have paused "Rent"
+    When I open the "Summary" tab
+    Then the yearly totals show:
+      |         | Planned | Committed |
+      | Expense | ₹7,000  | ₹0        |
+    # April to October fell due before today and were never paid: they are kept as
+    # skipped. November onward is paused, so nothing is planned.
 
   # --- Yearly figure ---
 

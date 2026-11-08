@@ -453,6 +453,18 @@ Feature: Master Data
     And I tap the "Netflix" rule row
     Then "HDFC Regalia ••4321" is selected for "Paid with"
 
+  @build-b
+  Scenario: Every instrument in a split payment counts as used
+    Given these instruments exist:
+      | Payment mode | Nickname     | Last 4 |
+      | Credit Card  | HDFC Regalia | 4321   |
+      | UPI          | GPay         |        |
+    And "Dinner" was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
+    When I open the "Master Data" tab
+    And I tap the instrument "GPay" under "UPI"
+    And I tap "Remove"
+    Then I see "“GPay” is in use — archived, not deleted"
+
   # --- Status is not Master Data ---
 
   Scenario: Status is always Planned or Completed

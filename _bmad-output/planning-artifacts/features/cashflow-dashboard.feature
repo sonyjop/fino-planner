@@ -5,7 +5,8 @@ Feature: Cashflow dashboard
 
   The home screen. It shows one month: a projected balance, income and expense
   cards, and the month's transactions split into Upcoming (still planned) and
-  Completed. Rule occurrences appear here too (recurring-rules-materialization.feature).
+  Completed. Rule occurrences appear here too, and a rule month that was skipped is
+  listed under Completed (recurring-rules-materialization.feature).
 
   Background:
     Given today is 2 November 2026
@@ -128,6 +129,18 @@ Feature: Cashflow dashboard
       | Rent  | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
     When I complete "Rent" for 25000
     Then the "Rent" row shows "− ₹25,000"
+
+  @build-b
+  Scenario: A skipped month shows ₹0 and counts in Planned only
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-11-01 |
+    And I have skipped the November 2026 occurrence of "Rent"
+    Then "Rent" is listed under Completed
+    And the "Rent" row shows "Skipped"
+    And the "Rent" row shows "− ₹0"
+    And the "Expenses" card shows "₹0" with "Planned ₹24,000"
+    And the projected balance is "₹0"
 
   Scenario: Tapping a row opens it for editing
     Given these transactions exist:
