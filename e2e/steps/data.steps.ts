@@ -66,7 +66,7 @@ Step(/^I (?:have completed|complete) "([^"]*)" for ([\d,]+)$/, async ({ app }, t
 Given(/^I have moved "([^"]*)" back to planned$/, async ({ app }, title: string) => {
   await (await app.row(title, 'Completed')).click();
   await app.choose('Status', 'Planned');
-  await app.tap('Save changes');
+  await app.tap('Save');
   await app.expectSheetClosed();
 });
 

@@ -326,15 +326,15 @@ export class App {
   async addTransaction(row: Row): Promise<void> {
     await this.ensureTab('Cashflow');
     await this.page.getByRole('button', { name: 'Add transaction' }).click();
-    await expect(this.sheetTitled('Add planned transaction')).toBeVisible();
+    await expect(this.sheetTitled('Add transaction')).toBeVisible();
     await this.fill('Title', row.Title);
-    if (row.Status === 'Completed') await this.choose('Status', 'Completed');
+    await this.choose('Status', row.Status === 'Completed' ? 'Completed' : 'Planned');
     await this.fill('Amount', String(plainNumber(row.Amount)));
     await this.choose('Sub-category', row['Sub-category']);
     if (row.Type) await this.choose('Type', row.Type);
     if (row.Date) await this.fill('Due Date', row.Date);
     if (row['Paid with']) await this.choose('Paid with', row['Paid with']);
-    await this.tap('Add entry');
+    await this.tap('Save');
     await this.expectSheetClosed();
   }
 
@@ -399,7 +399,7 @@ export class App {
     await this.choose('Status', 'Completed');
     if (opts.actual) await this.fill('Actual amount', String(plainNumber(opts.actual)));
     if (opts.date) await this.fill('Due Date', isoDate(opts.date));
-    await this.tap('Mark completed');
+    await this.tap('Save');
     await this.expectSheetClosed();
   }
 
@@ -417,7 +417,7 @@ export class App {
         await this.choose(`Paid with ${i + 1}`, payment.with);
         await this.fill(`Amount ${i + 1}`, String(plainNumber(payment.amount)));
       }
-      await this.tap('Save changes');
+      await this.tap('Save');
       await this.expectSheetClosed();
     });
   }
@@ -432,7 +432,7 @@ export class App {
     await (await this.row(title, 'Upcoming')).click();
     await this.choose('Status', 'Completed');
     await this.fill('Actual amount', String(plainNumber(actual)));
-    await this.tap('Save changes');
+    await this.tap('Save');
     await this.expectSheetClosed();
   }
 

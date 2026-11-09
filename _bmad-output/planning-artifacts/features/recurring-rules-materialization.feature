@@ -166,14 +166,14 @@ Feature: Rule occurrences in Cashflow
     And I tap the "Rent" row
     Then a sheet titled "Rent" opens over the screen
     And I see "From recurring rule: Rent · v1"
-    And I see a "Mark completed" button
+    And I see a "Save" button
     And I do not see a "Delete" button
 
   Scenario: An occurrence can't be edited without completing it
     When I open the "Cashflow" tab
     And I tap the "Rent" row
     And I fill "Amount" with "20000"
-    And I tap "Mark completed"
+    And I tap "Save"
     Then I see "Editing a planned occurrence isn’t supported yet — mark it Completed to save, or edit the recurring rule instead."
     And the sheet stays open
 
@@ -184,7 +184,7 @@ Feature: Rule occurrences in Cashflow
     Then the "Planned amount" field shows "24000"
     And the "Actual amount" field shows "24000"
     When I fill "Actual amount" with "25000"
-    And I tap "Mark completed"
+    And I tap "Save"
     Then "Rent" is listed under Completed
     And "Rent" is not listed under Upcoming
     And the "Expenses" card shows "₹25,000" with "Planned ₹24,000"
@@ -192,7 +192,7 @@ Feature: Rule occurrences in Cashflow
   Scenario: A completed occurrence is a normal entry afterwards
     Given I have completed the November 2026 occurrence of "Rent"
     When I tap the "Rent" row
-    Then I see a "Save changes" button and a "Delete" button
+    Then I see a "Save" button and a "Delete" button
 
   Scenario: Completing one month leaves the other months planned
     Given I have completed the November 2026 occurrence of "Rent"
@@ -213,7 +213,7 @@ Feature: Rule occurrences in Cashflow
     Given I have completed the November 2026 occurrence of "Rent"
     When I tap the "Rent" row
     And I choose "Planned" for "Status"
-    And I tap "Save changes"
+    And I tap "Save"
     Then Upcoming lists "Rent" once
 
   Scenario: Deleting a completed occurrence plans it again
@@ -230,7 +230,7 @@ Feature: Rule occurrences in Cashflow
     And I tap the "Rent" row
     And I choose "Completed" for "Status"
     And I pick 2 December 2026 in "Due Date"
-    And I tap "Mark completed"
+    And I tap "Save"
     Then "Rent" is not listed under Upcoming
     And "Rent" is not listed under Completed
     When I tap "Next month"
@@ -242,7 +242,7 @@ Feature: Rule occurrences in Cashflow
     Given I have completed the November 2026 occurrence of "Rent"
     When I tap the "Rent" row
     And I pick 2 December 2026 in "Due Date"
-    And I tap "Save changes"
+    And I tap "Save"
     Then "Rent" is not listed under Upcoming
     And "Rent" is not listed under Completed
     When I tap "Next month"
@@ -272,7 +272,7 @@ Feature: Rule occurrences in Cashflow
     When I go to November 2026
     And I tap the "Rent" row
     And I choose "Completed" for "Status"
-    And I tap "Mark completed"
+    And I tap "Save"
     And I go to September 2026
     Then "Rent" is listed under Completed
     And the "Rent" row shows "Skipped"
@@ -348,6 +348,6 @@ Feature: Rule occurrences in Cashflow
     And I fill "Amount 1" with "20000"
     And I choose "GPay" for "Paid with 2"
     And I fill "Amount 2" with "4000"
-    And I tap "Mark completed"
+    And I tap "Save"
     Then the "Rent" row shows "− ₹24,000"
     And the "Rent" row shows "Credit Card · HDFC Regalia ••4321 + 1 more"

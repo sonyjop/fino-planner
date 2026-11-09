@@ -103,7 +103,7 @@ describe('MasterDataScreen', () => {
 
     useTransactionStore.setState({ transactions: [] });
     useUiStore.setState({ activeSheet: { type: 'transaction', mode: 'create' } });
-    const txSheet = await screen.findByRole('dialog', { name: 'Add planned transaction' });
+    const txSheet = await screen.findByRole('dialog', { name: 'Add transaction' });
     const picker = within(txSheet).getByLabelText('Sub-category');
     expect(within(picker).getByRole('option', { name: 'Water Purifier Service' })).toBeInTheDocument();
     expect(within(txSheet).queryByText(/status label/i)).not.toBeInTheDocument();

@@ -166,7 +166,7 @@ Feature: Master Data
     And I fill "Title" with "Rent"
     And I fill "Amount" with "24000"
     And I choose "Housing › House Rent" for "Sub-category"
-    And I tap "Add entry"
+    And I tap "Save"
     Then the "Rent" row shows "Housing › House Rent"
 
   Scenario: Income or expense doesn't depend on the category
@@ -421,7 +421,7 @@ Feature: Master Data
     And I fill "Amount" with "3000"
     And I choose "Lifestyle › Dining Out" for "Sub-category"
     And I choose "HDFC Regalia ••4321" for "Paid with"
-    And I tap "Add entry"
+    And I tap "Save"
     Then the "Dinner" row shows "Credit Card · HDFC Regalia ••4321"
 
   Scenario: An instrument is optional
@@ -430,8 +430,8 @@ Feature: Master Data
     When I fill "Title" with "Dinner"
     And I fill "Amount" with "3000"
     And I choose "Lifestyle › Dining Out" for "Sub-category"
-    And I tap "Add entry"
-    Then "Dinner" is listed under Upcoming
+    And I tap "Save"
+    Then "Dinner" is listed under Completed
     And the "Dinner" row shows no payment information
 
   Scenario: A rule's instrument is pre-filled when completing, and can be changed for that one
@@ -447,7 +447,7 @@ Feature: Master Data
     Then "HDFC Regalia ••4321" is selected for "Paid with"
     When I choose "Completed" for "Status"
     And I choose "Amex ••1005" for "Paid with"
-    And I tap "Mark completed"
+    And I tap "Save"
     Then the "Netflix" row shows "Credit Card · Amex ••1005"
     When I open the "Rules" tab
     And I tap the "Netflix" rule row

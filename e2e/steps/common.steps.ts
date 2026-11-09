@@ -110,7 +110,7 @@ Then(/^a sheet titled "([^"]*)" opens over the screen$/, async ({ app }, title: 
 });
 
 Given(/^a sheet titled "([^"]*)" is open$/, async ({ app, page }, title: string) => {
-  if (title !== 'Add planned transaction') throw new Error(`Don't know how to open "${title}"`);
+  if (title !== 'Add transaction') throw new Error(`Don't know how to open "${title}"`);
   await app.ensureTab('Cashflow');
   await page.getByRole('button', { name: 'Add transaction' }).click();
   await expect(app.sheetTitled(title)).toBeVisible();

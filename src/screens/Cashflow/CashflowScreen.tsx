@@ -58,12 +58,12 @@ export default function CashflowScreen() {
         />
       </div>
 
-      <div className={styles.section}>
+      <div className={upcoming.length === 0 ? styles.section : styles.sectionWithRows}>
         <h2 className={styles.sectionTitle}>Upcoming</h2>
         {upcoming.length === 0 ? (
           <p className={styles.empty}>Nothing planned yet this month.</p>
         ) : (
-          <ScrollableList>
+          <ScrollableList fill>
             {upcoming.map((tx) => (
               <TransactionRow key={tx.id} transaction={tx} />
             ))}
@@ -71,12 +71,12 @@ export default function CashflowScreen() {
         )}
       </div>
 
-      <div className={styles.section}>
+      <div className={completed.length === 0 ? styles.section : styles.sectionWithRows}>
         <h2 className={styles.sectionTitle}>Completed</h2>
         {completed.length === 0 ? (
           <p className={styles.empty}>Nothing completed yet this month.</p>
         ) : (
-          <ScrollableList>
+          <ScrollableList fill>
             {completed.map((tx) => (
               <TransactionRow key={tx.id} transaction={tx} />
             ))}

@@ -38,15 +38,15 @@ describe('TransactionFormSheet amounts', () => {
 
   it('a new entry saved as Completed records planned 0 and actual = the entered amount', async () => {
     render(<SheetHost />);
-    const sheet = await screen.findByRole('dialog', { name: 'Add planned transaction' });
+    const sheet = await screen.findByRole('dialog', { name: 'Add transaction' });
     await userEvent.type(within(sheet).getByPlaceholderText('e.g. Broadband Internet'), 'Pharmacy');
     await userEvent.click(toggle(sheet, 'Completed'));
     await userEvent.type(within(sheet).getByPlaceholderText('Enter amount'), '300');
     // Sub-category starts empty and must be picked before the entry can be added.
-    expect(within(sheet).getByRole('button', { name: 'Add entry' })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled();
     const housing = useMetadataStore.getState().groups.find((g) => g.name === 'Housing')!;
     await userEvent.selectOptions(within(sheet).getByLabelText('Sub-category'), housing.items[0].id);
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Add entry' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 
     await waitFor(async () => expect(await storedForToday()).toHaveLength(1));
     const [tx] = await storedForToday();
@@ -55,7 +55,7 @@ describe('TransactionFormSheet amounts', () => {
 
   it('keeps the typed amount when a new entry is switched from Completed back to Planned', async () => {
     render(<SheetHost />);
-    const sheet = await screen.findByRole('dialog', { name: 'Add planned transaction' });
+    const sheet = await screen.findByRole('dialog', { name: 'Add transaction' });
     await userEvent.click(toggle(sheet, 'Completed'));
     await userEvent.type(within(sheet).getByPlaceholderText('Enter amount'), '450');
     await userEvent.click(toggle(sheet, 'Planned'));
@@ -92,7 +92,7 @@ describe('TransactionFormSheet amounts', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Rent' });
     await userEvent.click(toggle(sheet, 'Completed'));
     fireEvent.change(within(sheet).getByLabelText('Due Date'), { target: { value: '2026-11-02' } });
-    await userEvent.click(within(sheet).getByRole('button', { name: 'Mark completed' }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 
     const completed = async () => (await transactionRepository.getByRuleGroupId(rule.id)).filter((t) => t.statusKind === 'actual');
     await waitFor(async () => expect(await completed()).toHaveLength(1));

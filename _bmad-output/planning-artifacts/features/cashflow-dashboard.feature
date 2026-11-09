@@ -162,7 +162,18 @@ Feature: Cashflow dashboard
     Given 12 planned transactions exist in November 2026
     Then the Upcoming list scrolls on its own
     And scrolling it does not move the month selector or the projected balance
+    And the Cashflow screen itself does not scroll
+
+  Scenario: Both lists fit the screen, clear of the add button
+    Given 8 planned transactions exist in November 2026
+    And these transactions exist:
+      | Title    | Type    | Amount | Sub-category         | Date       | Status    |
+      | Grocery  | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
+      | Pharmacy | Expense | 300    | Essentials › Grocery | 2026-11-04 | Completed |
+      | Fuel     | Expense | 2000   | Essentials › Grocery | 2026-11-06 | Completed |
+    Then the Cashflow screen itself does not scroll
+    And the add button covers neither list
 
   Scenario: Adding a transaction from the plus button
     When I tap "Add transaction"
-    Then a sheet titled "Add planned transaction" opens over the screen
+    Then a sheet titled "Add transaction" opens over the screen

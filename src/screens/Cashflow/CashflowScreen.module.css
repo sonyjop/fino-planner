@@ -1,6 +1,17 @@
+/* Cashflow fills the content area without scrolling: the header and cards keep their
+   height, and the Upcoming and Completed lists share what's left, each scrolling on its own.
+   The bottom padding keeps both lists clear of the floating add button. */
 .screen {
   position: relative;
-  padding-bottom: var(--space-6);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(56px + var(--space-3));
+  box-sizing: border-box;
+}
+
+.screen > * {
+  flex-shrink: 0;
 }
 
 .subtitle {
@@ -21,7 +32,21 @@
 }
 
 .section {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-3);
+}
+
+/* A section with rows takes an equal share of the remaining height; an empty one keeps
+   just its message's height. */
+.sectionWithRows {
+  composes: section;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen > .sectionWithRows {
+  flex-shrink: 1;
 }
 
 .empty {

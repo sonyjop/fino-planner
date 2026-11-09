@@ -17,23 +17,24 @@ Feature: Transactions
 
   # --- Adding ---
 
-  Scenario: A new entry starts as a planned expense dated today
+  Scenario: A new entry starts as a completed expense dated today
     When I tap "Add transaction"
-    Then a sheet titled "Add planned transaction" opens over the screen
-    And "Planned" is selected for "Status"
+    Then a sheet titled "Add transaction" opens over the screen
+    And "Completed" is selected for "Status"
     And "Expense" is selected for "Type"
     And the "Due Date" field shows 2 November 2026
     And I see one "Amount" field
-    And I see an "Add entry" button
+    And I see a "Save" button
     And "Select sub-category" is selected for "Sub-category"
-    And the "Add entry" button is disabled
+    And the "Save" button is disabled
 
   Scenario: Adding a planned transaction
     When I tap "Add transaction"
+    And I choose "Planned" for "Status"
     And I fill "Title" with "Broadband"
     And I fill "Amount" with "999"
     And I choose "Essentials › Mobile & Internet" for "Sub-category"
-    And I tap "Add entry"
+    And I tap "Save"
     Then the sheet is closed
     And "Broadband" is listed under Upcoming
     And the "Broadband" row shows "− ₹999"
@@ -44,7 +45,7 @@ Feature: Transactions
     And I fill "Amount" with "50000"
     And I choose "Income › Salary" for "Sub-category"
     And I choose "Income" for "Type"
-    And I tap "Add entry"
+    And I tap "Save"
     Then the "Salary" row shows "+ ₹50,000"
 
   Scenario: Adding an entry that is already done records nothing as planned
@@ -53,7 +54,7 @@ Feature: Transactions
     And I choose "Completed" for "Status"
     And I fill "Amount" with "300"
     And I choose "Essentials › Medical & Pharmacy" for "Sub-category"
-    And I tap "Add entry"
+    And I tap "Save"
     Then "Pharmacy" is listed under Completed
     And the "Expenses" card shows "₹300" with "Planned ₹0"
     # Created directly as completed: planned amount 0, actual amount 300.
@@ -74,11 +75,12 @@ Feature: Transactions
   Scenario: Adding an entry on another date files it in that month
     Given I am viewing November 2026
     When I tap "Add transaction"
+    And I choose "Planned" for "Status"
     And I fill "Title" with "Insurance"
     And I fill "Amount" with "12000"
     And I choose "Protection › Life Insurance" for "Sub-category"
     And I pick 15 January 2027 in "Due Date"
-    And I tap "Add entry"
+    And I tap "Save"
     Then "Insurance" is not listed under Upcoming
     When I go to January 2027
     Then "Insurance" is listed under Upcoming
@@ -89,14 +91,14 @@ Feature: Transactions
     And I fill "Amount" with "2000"
     And I choose "Lifestyle › Gifts & Donations" for "Sub-category"
     And I fill "Notes (optional)" with "Birthday"
-    And I tap "Add entry"
+    And I tap "Save"
     And I tap the "Gift" row
     Then the "Notes (optional)" field shows "Birthday"
 
   Scenario Outline: Title, amount and date are required
     When I tap "Add transaction"
     And I fill in a valid entry but leave "<field>" empty
-    And I tap "Add entry"
+    And I tap "Save"
     Then the sheet stays open
     And nothing is added to Upcoming
 
@@ -123,7 +125,7 @@ Feature: Transactions
       | Rent  | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
     When I tap the "Rent" row
     And I choose "Completed" for "Status"
-    And I tap "Save changes"
+    And I tap "Save"
     Then "Rent" is listed under Completed
     And "Rent" is not listed under Upcoming
     And the "Expenses" card shows "₹24,000" with "Planned ₹24,000"
@@ -135,7 +137,7 @@ Feature: Transactions
     When I tap the "Rent" row
     And I choose "Completed" for "Status"
     And I fill "Actual amount" with "25000"
-    And I tap "Save changes"
+    And I tap "Save"
     Then the "Rent" row shows "− ₹25,000"
     And the "Expenses" card shows "₹25,000" with "Planned ₹24,000"
 
@@ -146,7 +148,7 @@ Feature: Transactions
     And I have completed "Rent" for 25000
     When I tap the "Rent" row
     And I choose "Planned" for "Status"
-    And I tap "Save changes"
+    And I tap "Save"
     Then "Rent" is listed under Upcoming
     And the "Rent" row shows "− ₹24,000"
     And the "Expenses" card shows "₹0" with "Planned ₹24,000"
@@ -158,7 +160,7 @@ Feature: Transactions
       | Pharmacy | Expense | 300    | Essentials › Medical & Pharmacy | 2026-11-12 | Completed |
     When I tap the "Pharmacy" row
     And I choose "Planned" for "Status"
-    And I tap "Save changes"
+    And I tap "Save"
     Then "Pharmacy" is listed under Upcoming
     And the "Pharmacy" row shows "− ₹0"
 
@@ -181,7 +183,7 @@ Feature: Transactions
     And I choose "GPay" for "Paid with 2"
     And I fill "Amount 2" with "1200"
     Then I see "Actual amount ₹3,200"
-    When I tap "Save changes"
+    When I tap "Save"
     Then the "Dinner" row shows "− ₹3,200"
     And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321 + 1 more"
     And the "Expenses" card shows "₹3,200" with "Planned ₹3,000"
@@ -224,7 +226,7 @@ Feature: Transactions
     And I tap "+ Add another instrument"
     And I choose "GPay" for "Paid with 2"
     And I fill "Amount 2" with "0"
-    And I tap "Save changes"
+    And I tap "Save"
     Then I see "Each payment needs an amount above ₹0."
     And the sheet stays open
 
@@ -237,7 +239,7 @@ Feature: Transactions
     When I tap the "Dinner" row
     And I tap "Remove payment 2"
     Then the "Actual amount" field shows "2000"
-    When I tap "Save changes"
+    When I tap "Save"
     Then the "Dinner" row shows "− ₹2,000"
     And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321"
 
@@ -249,7 +251,7 @@ Feature: Transactions
     And "Dinner", planned at 3000, was paid 2000 with "HDFC Regalia ••4321" and 1200 with "GPay"
     When I tap the "Dinner" row
     And I choose "Planned" for "Status"
-    And I tap "Save changes"
+    And I tap "Save"
     Then "Dinner" is listed under Upcoming
     And the "Dinner" row shows "− ₹3,000"
     And the "Dinner" row shows "Credit Card · HDFC Regalia ••4321"
@@ -263,10 +265,10 @@ Feature: Transactions
       | Broadband | Expense | 999    | Essentials › Mobile & Internet | 2026-11-20 | Planned |
     When I tap the "Broadband" row
     Then a sheet titled "Broadband" opens over the screen
-    And I see a "Save changes" button and a "Delete" button
+    And I see a "Save" button and a "Delete" button
     When I fill "Title" with "Fibre broadband"
     And I fill "Amount" with "1199"
-    And I tap "Save changes"
+    And I tap "Save"
     Then the "Fibre broadband" row shows "− ₹1,199"
 
   Scenario: Moving an entry to another month
@@ -275,7 +277,7 @@ Feature: Transactions
       | Broadband | Expense | 999    | Essentials › Mobile & Internet | 2026-11-20 | Planned |
     When I tap the "Broadband" row
     And I pick 3 December 2026 in "Due Date"
-    And I tap "Save changes"
+    And I tap "Save"
     Then "Broadband" is not listed under Upcoming
     When I tap "Next month"
     Then "Broadband" is listed under Upcoming

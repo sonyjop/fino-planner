@@ -67,6 +67,26 @@ Then(/^the Upcoming list scrolls on its own$/, async ({ app }) => {
   app.scratch.upcomingList = list;
 });
 
+/** The area the Cashflow screen sits in — it scrolls only if the screen is taller than it. */
+function cashflowArea(app: import('../support/app').App) {
+  return app.page.locator('[aria-busy]').filter({ has: app.heading('Cashflow') }).locator('xpath=..');
+}
+
+Then(/^the Cashflow screen itself does not scroll$/, async ({ app }) => {
+  await app.settled();
+  const { scrollHeight, clientHeight } = await cashflowArea(app).evaluate((el) => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+  expect(scrollHeight, 'Cashflow area height').toBeLessThanOrEqual(clientHeight);
+});
+
+Then(/^the add button covers neither list$/, async ({ app, page }) => {
+  await app.settled();
+  const add = await page.getByRole('button', { name: 'Add transaction', exact: true }).boundingBox();
+  for (const name of ['Upcoming', 'Completed'] as const) {
+    const list = await app.section(name).locator('div').filter({ has: page.getByRole('button') }).first().boundingBox();
+    expect(list!.y + list!.height, `bottom of the ${name} list`).toBeLessThanOrEqual(add!.y);
+  }
+});
+
 Then(/^scrolling it does not move the month selector or the projected balance$/, async ({ app, page }) => {
   const month = app.monthLabel();
   const balance = page.getByText('Projected Balance', { exact: true });

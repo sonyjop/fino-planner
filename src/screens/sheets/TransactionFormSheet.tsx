@@ -94,13 +94,14 @@ export default function TransactionFormSheet() {
     } else {
       setTitle('');
       setPlannedAmount('');
-      setLines([]);
+      // A new entry is usually logged once paid, so it starts Completed with one empty payment.
+      setLines([{ instrumentId: '', amount: '' }]);
       setSubCategoryId(''); // no default — the entry can't be added until one is picked
       setInstrumentId('');
       setType('expense');
       setDate(todayDateString());
       setNotes('');
-      setStatusKind('planned');
+      setStatusKind('actual');
     }
     // Re-seed the form whenever a different sheet target opens — not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -132,8 +133,12 @@ export default function TransactionFormSheet() {
   }
 
   function handleStatusChange(next: TransactionStatusKind) {
-    // Completing starts with one payment: the planned instrument at the planned amount.
+    // Completing starts with one payment: the planned instrument at the planned amount. A
+    // single payment nobody has typed into yet picks up what was typed while Planned.
     if (next === 'actual' && lines.length === 0) setLines([{ instrumentId, amount: plannedAmount }]);
+    if (next === 'actual' && lines.length === 1) {
+      setLine(0, { instrumentId: firstLine.instrumentId || instrumentId, amount: firstLine.amount || plannedAmount });
+    }
     // A new entry typed while Completed keeps its value when switched back to Planned.
     if (next === 'planned' && !existing) {
       if (plannedAmount === '') setPlannedAmount(firstLine.amount);
@@ -235,7 +240,7 @@ export default function TransactionFormSheet() {
   }
 
   return (
-    <BottomSheet title={existing ? existing.title : 'Add planned transaction'} onClose={closeSheet}>
+    <BottomSheet title={existing ? existing.title : 'Add transaction'} onClose={closeSheet}>
       {originLink}
       <form className={styles.form} onSubmit={handleSubmit}>
         <FormField label="Title">
@@ -413,7 +418,7 @@ export default function TransactionFormSheet() {
         {error && <p className={styles.error}>{error}</p>}
 
         <Button type="submit" disabled={submitting || !subCategoryId}>
-          {isVirtual ? 'Mark completed' : existing ? 'Save changes' : 'Add entry'}
+          Save
         </Button>
 
         {isVirtual && (

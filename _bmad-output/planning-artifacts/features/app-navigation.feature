@@ -35,21 +35,21 @@ Feature: App navigation and bottom sheets
 
   Scenario: Every add and edit happens in a bottom sheet
     When I tap "Add transaction"
-    Then a sheet titled "Add planned transaction" opens over the screen
+    Then a sheet titled "Add transaction" opens over the screen
 
   Scenario: Closing a sheet with the close button
-    Given a sheet titled "Add planned transaction" is open
+    Given a sheet titled "Add transaction" is open
     When I tap "Close"
     Then the sheet is closed
     And I see the "Cashflow" screen
 
   Scenario: Closing a sheet by tapping outside it
-    Given a sheet titled "Add planned transaction" is open
+    Given a sheet titled "Add transaction" is open
     When I tap outside the sheet
     Then the sheet is closed
 
   Scenario: Closing a sheet discards what I typed
-    Given a sheet titled "Add planned transaction" is open
+    Given a sheet titled "Add transaction" is open
     And I fill "Title" with "Half-typed entry"
     When I tap "Close"
     And I tap "Add transaction"
