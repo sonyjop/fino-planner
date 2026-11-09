@@ -25,6 +25,8 @@ Feature: Recurring rule lifecycle
     And "Expense" is selected for "Type"
     And "Never ending" is selected for "Duration"
     And the "Start Date" field shows 2 November 2026
+    And "Select sub-category" is selected for "Sub-category"
+    And the "Add rule" button is disabled
 
   Scenario: Creating a monthly rule
     When I tap "+ Add recurring rule"

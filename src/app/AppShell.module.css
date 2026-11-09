@@ -1,5 +1,9 @@
+/* The shell is exactly the window's height: only .content scrolls, so the tab bar stays
+   put and sheets (whose fixed backdrop is laid out against the shell — see `contain`)
+   open on the visible screen, not at the bottom of a long page. */
 .shell {
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   padding-top: var(--safe-top);
@@ -17,13 +21,13 @@
   .shell {
     max-width: 430px;
     margin: 0 auto;
-    min-height: 100vh;
     box-shadow: var(--shadow-card);
   }
 }
 
 .content {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: var(--space-4);
 }

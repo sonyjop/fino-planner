@@ -75,6 +75,7 @@ Feature: Recurring rules screen
     And I have stopped "Gym"
     When I open the "Rules" tab
     Then the filter chips read "All 3", "Active 1", "Paused 1", "Stopped 1", "Inactive 0"
+    And the filter chips all show without scrolling sideways
 
   Scenario Outline: Filtering by status
     Given these recurring rules exist:

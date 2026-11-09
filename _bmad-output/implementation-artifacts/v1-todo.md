@@ -7,10 +7,11 @@ Accounts, transfers, FDs and investments follow as v2 (with John, the PM).
   Safari on iPhone can delete a site's data after 7 days without a visit, and a forgotten
   passphrase loses everything by design.
 - [ ] **2. Ask before deleting** a transaction or a rule. Today one tap deletes it.
-- [ ] **3. Two known screen bugs:** the tab bar scrolls off long screens (`.shell` has
-  `min-height: 100dvh` and no height cap), and the duplicate-name message reads "A instrument
-  with this name already exists…". Both fail in the e2e suite today.
-- [ ] **4. Forms pre-select "Housing › House Rent".** An untouched picker files the entry as
+- [ ] **3. Two known screen bugs:** ~~the tab bar scrolls off long screens~~ (fixed
+  2026-11-09 with the off-screen sheet bug: the app frame is now the window's height), and the
+  duplicate-name message reads "A instrument with this name already exists…" — still failing in
+  the e2e suite.
+- [x] **4. Forms pre-select "Housing › House Rent".** Fixed 2026-11-09: both forms start empty. An untouched picker files the entry as
   rent. Start empty and require a choice (see `deferred-work.md`).
 - [ ] **5. Rename "Projected Balance".** It is only this month's income minus expenses, not an
   account balance (e.g. "Net this month").

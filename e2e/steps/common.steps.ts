@@ -74,6 +74,10 @@ Then(/^the tab bar stays visible$/, async ({ page }) => {
   await expect(nav).toBeInViewport();
 });
 
+Then(/^the sheet is fully on screen$/, async ({ app }) => {
+  await expect(app.sheet).toBeInViewport({ ratio: 1 });
+});
+
 Given(/^I am using a phone-sized screen$/, async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
 });

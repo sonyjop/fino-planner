@@ -149,6 +149,8 @@ Given(/^an instrument "([^"]*)" under "([^"]*)" has been used and then removed$/
 // --- Invalid forms --------------------------------------------------------------
 
 When(/^I fill in a valid (entry|rule) but leave "([^"]*)" empty$/, async ({ app }, kind: string, empty: string) => {
+  // A real sub-category, so the only missing value is the one the scenario leaves empty.
+  await app.choose('Sub-category', 'Housing › House Rent');
   if (kind === 'entry') {
     await app.fill('Title', 'Test entry');
     await app.fill('Amount', '100');

@@ -18,7 +18,7 @@ import { useRuleStore } from '../../stores/ruleStore';
 import { useUiStore } from '../../stores/uiStore';
 import { formatCurrency } from '../../utils/currency';
 import { todayDateString } from '../../utils/date';
-import { describeInstrument, describeSubCategory, leafOptions, pickableLeaves } from '../../utils/metadata';
+import { describeInstrument, describeSubCategory, leafOptions } from '../../utils/metadata';
 import { describeSchedule, formatDate } from '../../utils/rule';
 import styles from './RuleFormSheet.module.css';
 
@@ -130,7 +130,7 @@ export default function RuleFormSheet() {
     } else {
       setName('');
       setAmount('');
-      setSubCategoryId(pickableLeaves(groups, 'category')[0]?.items[0]?.id ?? '');
+      setSubCategoryId(''); // no default — the entry can't be added until one is picked
       setInstrumentId('');
       setType('expense');
       setRepeats('monthly');

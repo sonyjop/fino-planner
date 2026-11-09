@@ -61,3 +61,11 @@ Feature: App navigation and bottom sheets
     When I open each tab in turn
     Then no screen scrolls sideways
     And the tab bar stays visible
+
+  Scenario: A sheet opens on the visible screen, even from a long screen
+    Given I am using a phone-sized screen
+    And I open the "Master Data" tab
+    When I tap "Add instrument to Credit Card"
+    Then the sheet is fully on screen
+    When I fill "Nickname" with "Amex"
+    Then the "Nickname" field shows "Amex"

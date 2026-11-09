@@ -1,15 +1,10 @@
+/* The chips wrap onto a second line rather than scrolling sideways: all of them stay
+   visible, and no scrollbar squeezes them. */
 .chips {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  overflow-x: auto;
   margin-bottom: var(--space-4);
-  /* Safari sometimes fails to repaint a flex + overflow-x container correctly when its
-     children's content changes (e.g. chip counts updating after a create/edit), leaving it
-     visually squished until something else forces a reflow. Promoting it to its own layer
-     forces Safari to recompute layout immediately instead of on the next unrelated repaint. */
-  -webkit-overflow-scrolling: touch;
-  transform: translateZ(0);
 }
 
 .chip {

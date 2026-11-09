@@ -15,7 +15,7 @@ import { useTransactionStore } from '../../stores/transactionStore';
 import { useUiStore } from '../../stores/uiStore';
 import { formatCurrency } from '../../utils/currency';
 import { todayDateString } from '../../utils/date';
-import { leafOptions, pickableLeaves } from '../../utils/metadata';
+import { leafOptions } from '../../utils/metadata';
 import styles from './TransactionFormSheet.module.css';
 
 /** One payment line as the form holds it: '' = no instrument / not typed yet. */
@@ -95,7 +95,7 @@ export default function TransactionFormSheet() {
       setTitle('');
       setPlannedAmount('');
       setLines([]);
-      setSubCategoryId(pickableLeaves(groups, 'category')[0]?.items[0]?.id ?? '');
+      setSubCategoryId(''); // no default — the entry can't be added until one is picked
       setInstrumentId('');
       setType('expense');
       setDate(todayDateString());

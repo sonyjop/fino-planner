@@ -34,6 +34,12 @@ Then(/^the filter chips read (.+)$/, async ({ page }, list: string) => {
   await expect(chips).toHaveText(quoted(list));
 });
 
+Then(/^the filter chips all show without scrolling sideways$/, async ({ page }) => {
+  const row = page.getByRole('button', { name: /^All \d+$/ }).locator('xpath=..');
+  const { scrollWidth, clientWidth } = await row.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  expect(scrollWidth, 'chip row width').toBeLessThanOrEqual(clientWidth);
+});
+
 Then(/^there is no "([^"]*)" filter chip$/, async ({ page }, chip: string) => {
   await expect(page.getByRole('button', { name: new RegExp(`^${chip} \\d+$`) })).toHaveCount(0);
 });

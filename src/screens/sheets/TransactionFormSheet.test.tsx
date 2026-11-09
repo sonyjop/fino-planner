@@ -42,6 +42,10 @@ describe('TransactionFormSheet amounts', () => {
     await userEvent.type(within(sheet).getByPlaceholderText('e.g. Broadband Internet'), 'Pharmacy');
     await userEvent.click(toggle(sheet, 'Completed'));
     await userEvent.type(within(sheet).getByPlaceholderText('Enter amount'), '300');
+    // Sub-category starts empty and must be picked before the entry can be added.
+    expect(within(sheet).getByRole('button', { name: 'Add entry' })).toBeDisabled();
+    const housing = useMetadataStore.getState().groups.find((g) => g.name === 'Housing')!;
+    await userEvent.selectOptions(within(sheet).getByLabelText('Sub-category'), housing.items[0].id);
     await userEvent.click(within(sheet).getByRole('button', { name: 'Add entry' }));
 
     await waitFor(async () => expect(await storedForToday()).toHaveLength(1));

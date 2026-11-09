@@ -25,6 +25,8 @@ Feature: Transactions
     And the "Due Date" field shows 2 November 2026
     And I see one "Amount" field
     And I see an "Add entry" button
+    And "Select sub-category" is selected for "Sub-category"
+    And the "Add entry" button is disabled
 
   Scenario: Adding a planned transaction
     When I tap "Add transaction"
