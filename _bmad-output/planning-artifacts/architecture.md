@@ -1,7 +1,7 @@
 ---
 title: Personal Finance Planner — Architecture (v1)
 status: validated
-updated: 2026-11-08
+updated: 2026-11-09
 ---
 
 # Personal Finance Planner — Design Document (v1)
@@ -330,7 +330,7 @@ graph LR
 - **Stores**: UI-bound state only (current month's data, loading/error, active tab/sheet). No persistence logic, no business rules.
 - **Services**: own business logic — rule materialization (2.5), balance/aggregation math, validation. Depend only on repository **interfaces**.
 - **Local write path is synchronous**: a Service calls `LocalRepository.save()`, awaits it, the store updates — the UI reflects the change immediately, online or offline.
-- **Remote write path is queue-based**: on successful local write, the Service also appends an entry to `syncOutbox` (`{ entityType, entityId, op, payload, createdAt }`). A single background `SyncService` — not the repositories themselves — drains this queue FIFO and calls the matching `FirestoreRepository` method per entry, deleting the entry on success and retrying with backoff on failure (including "offline" as a retryable failure). This is the lighter of the two models you offered: repositories stay plain CRUD; only the genuinely unreliable boundary (network) is event/queue-driven.
+- **Remote write path is queue-based** (planned, §10): every repository write also appends an entry to `syncOutbox` (`{ entityType, entityId, op, changedAt }`) **in the same Dexie transaction**, so nothing is saved without being queued. A single background `SyncService` — not the repositories themselves — drains this queue FIFO, pushing the record's current encrypted form (or a deletion marker) to Firestore, deleting the entry on success and retrying with backoff on failure (including "offline" as a retryable failure). The domain events (`transactionsChanged`, `rulesChanged`) stay for local derived data; they carry no record ids and are not the sync mechanism.
 
 ```ts
 interface TransactionRepository {
@@ -406,9 +406,9 @@ db.version(5).stores({
 });
 ```
 
-### 6.2 Firestore shape (future, not built in v1)
+### 6.2 Firestore shape (planned — §10)
 
-Each Dexie table maps 1:1 to a Firestore collection, document ID = same `id`. Every record carries `updatedAt`; sync uses **last-write-wins by `updatedAt`**.
+End-to-end encrypted: under `/users/{uid}`, one document per transaction (`transactions/{id}`), per rule group with all its versions (`rules/{ruleGroupId}`) and per Master Data group (`metadata/{groupId}`). Each holds only `{ id, changedAt, syncedAt, deleted, schemaVersion, cipherPayload, iv }`. FY summaries are never synced. Conflicts: the change made latest (`changedAt`) wins (§10).
 
 ### 6.3 Data lifecycle & cache eviction (future — Firestore era)
 
@@ -463,11 +463,11 @@ Dexie/IndexedDB can't query ciphertext, so encryption is **field-level**, not wh
 
 ### 8.2 Key derivation & unlock flow
 
-- **First run**: user sets a passphrase. Generate a random salt. Derive two independent values via PBKDF2-SHA256 (≥210,000 iterations, Web Crypto `SubtleCrypto`), never the passphrase itself is stored:
+- **First run**: user sets a passphrase. Generate a random salt. Derive two independent values via PBKDF2-SHA256 (210,000 iterations today; raised to 600,000 — current OWASP guidance for SHA-256 — with the parameters stored, in Firebase build F1; Web Crypto `SubtleCrypto`), never the passphrase itself is stored:
   - `verificationHash` — stored locally, used only to check a re-entered passphrase is correct.
   - `dataKey` — an AES-GCM 256 key, held **only in memory** for the session (module-level, not in Zustand/devtools-visible state), used by the repository decorators (8.3). Re-derived from the passphrase on every unlock; never persisted anywhere.
 - **Every subsequent app open**: `UnlockScreen` prompts for the passphrase; `CryptoService` re-derives `verificationHash` and compares; on match, derives and holds `dataKey`, sets `authStore.isUnlocked = true`.
-- **Accepted risk**: there is no recovery path in v1 — a lost passphrase means the locally encrypted data is unrecoverable (Firestore, once built, becomes the actual recovery path via re-sync after Google sign-in).
+- **Accepted risk**: there is no recovery path — a lost passphrase means the encrypted data is unrecoverable. With end-to-end encrypted sync (§10) the cloud copy protects against losing a device, not against forgetting the passphrase.
 
 ### 8.3 Where this lives in the architecture
 
@@ -504,9 +504,9 @@ db.version(1).stores({
 });
 ```
 
-### 8.5 Forward note — Google-account login (later phase)
+### 8.5 Google-account login (decided 2026-11-09)
 
-Firebase Auth (Google Sign-In) will primarily gate the **Firestore sync boundary** — the resulting `uid` becomes the partition key for your cloud data (e.g. `/users/{uid}/transactions/{id}`), so Firestore security rules enforce it's only ever your own data. Whether the local passphrase lock stays as an *additional* defense-in-depth layer once Google auth exists, or is retired in favor of relying on device-level security + Firestore rules, is a decision for that phase — not blocking now, and nothing in §8.1–8.3 needs to change either way.
+Firebase Auth (Google Sign-In) gates the **Firestore sync boundary**: the `uid` partitions the cloud data (`/users/{uid}/…`) and Firestore security rules allow only its owner. The passphrase stays: it derives the key that encrypts everything before it leaves the device (§10), so Google sign-in decides *whose* data it is and the passphrase decides who can *read* it.
 
 ---
 
@@ -521,6 +521,42 @@ None outstanding.
 5. ✅ Master Data (2026-10-01): status is fixed in code (no labels); transactions/rules store the sub-category and optional instrument only, with parents derived; archive-never-delete once used; type is independent of category; payment modes are fixed and system-defined, with user-managed instruments; payment info is descriptive only (no balances) in v1; no custom groups.
 6. ✅ Recurring rules redesigned (2026-11-08, §2.4–2.5), after manual testing found version selection broken: a group with a stored status and a derived Inactive; fixed name, type and sub-category; exclusive version date ranges; replaced versions; the earliest start after the last recorded month; each month follows the newest applicable version; all-or-nothing saves. Built as **Build A**.
 7. ✅ **Build B1**, skipped months (§2.4 G3, §2.5 M4), and ✅ **Build B2**, paying one transaction with several instruments (§2.3 payments), built 2026-11-08.
+8. ✅ **Cloud sync planned** (2026-11-09, §10): Firebase with Google sign-in, end-to-end encrypted, Firebase first, separate dev and prod projects, the change made latest wins; builds F1–F4, then releases and migrations (v1.0.0).
+
+---
+
+## 10. Cloud sync with Firebase (planned 2026-11-09)
+
+Decided with Sony: **end-to-end encrypted**, **Firebase first** (before the release pipeline), **separate dev and prod projects**, and **the change made latest wins**.
+
+**Shape**
+- Firebase Auth with Google sign-in identifies the user; Firestore holds everything under `/users/{uid}`, readable and writable by its owner only.
+- `/users/{uid}` (profile): the key-derivation parameters (PBKDF2-SHA256, iterations, salt) and the verification hash, so a second device derives the same key from the same passphrase.
+- Collections (§6.2): `transactions/{id}`, `rules/{ruleGroupId}` (the group with all its versions — one sync unit, as `commit` is one save), `metadata/{groupId}`. Every document is `{ id, changedAt, syncedAt, deleted, schemaVersion, cipherPayload, iv }`: Google sees ids and timestamps, never amounts, names or categories. FY summaries are never synced; each device rebuilds its own.
+- Locally, every repository write adds an outbox entry in the same Dexie transaction (§5), and a deletion leaves a "deleted" marker until it has synced.
+
+**Sync**
+- Push: `SyncService` drains the outbox in order while signed in and online, sending the record's current encrypted form; it retries with backoff and shows its state (synced / pending / offline).
+- Pull: a new device downloads everything after sign-in and passphrase entry; afterwards a live listener brings in changes from other devices.
+- Conflicts: per document, the change made latest wins, compared by `changedAt` (the device's clock when the change was made; phones keep time automatically); a tie goes to the later `syncedAt`. For a rule, the whole group with its versions is one document. When an incoming change replaces something edited on this device, the app says "Updated from another device". Detail for F3: a losing rule version that a recorded month points at is kept as `replaced` history, so the month's link still resolves.
+- After a pull, the FY summaries are rebuilt (domain events).
+
+**Before any data leaves the device (F1)**: PBKDF2 iterations 210,000 → 600,000 with the parameters stored (changing them later would mean re-encrypting the cloud copy); passphrase of at least 12 characters with a strength hint; auto-lock when the app goes to the background or sits idle; a Content Security Policy.
+
+**Environments**: `fino-planner-dev` (wipeable — tests, e2e and trial use) and `fino-planner-prod` (real data). Until the migration framework exists, only dev holds data: a schema change can still be handled by wiping it. Prod opens with v1.0.0. Both on the free Spark plan; hosting stays on GitHub Pages. Config: `.env` holds the dev project's web config (dev server, tests, e2e and every build before v1.0.0); `.env.prod` holds prod's (created 2026-11-10) and is loaded only by `vite build --mode prod`. Both are committed: a Firebase web config is public by design. Analytics is never loaded, so the prod project's `measurementId` is left out.
+
+**Builds**
+1. **F1 — Sign-in and groundwork**: the security items above, outbox entries and deletion markers in every repository write, the two Firebase projects, Google sign-in, the key profile and second-device set-up.
+2. **F2 — Push**: `SyncService`, retry and backoff, online/offline handling, sync-status indicator.
+3. **F3 — Pull and merge**: first download, live updates, latest-change-wins, rule groups, summary rebuild.
+4. **F4 — Hardening**: Firestore security rules, tests against the Firebase emulator, a two-device e2e scenario.
+5. **Then**: the release pipeline, the migration framework, encrypted backup/export, v1.0.0, and prod.
+
+**Releases and data migration (after F4)**
+- CI runs the unit tests and the e2e suite — including Playwright's WebKit on Linux, closing the Safari gap — on every push; tagged releases (`v1.0.0`, `v1.1.0`, …) deploy to GitHub Pages. The app shows its version and offers "New version available — reload".
+- Data migrations, from v1.0.0 on: database layout changes run when the database opens; changes to encrypted data run right after unlock (they need the key) — ordered, safe to repeat, each after an automatic backup. The app refuses data newer than itself. Cloud documents carry `schemaVersion`, and a `minAppVersion` setting stops older app versions writing old shapes.
+- Rollback is redeploying the previous tag, with a backup restore if data was already migrated. Each release keeps a sample database that the e2e suite upgrades and checks.
+- The clean-database policy ("clear site data, no migrations") ends with v1.0.0.
 
 ---
 
