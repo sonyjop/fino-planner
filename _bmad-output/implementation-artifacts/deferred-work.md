@@ -16,3 +16,12 @@
 - source_spec: none
   summary: Build B2 — pay one transaction with several instruments (payment lines whose total is the actual amount), as specified by the @build-b scenarios in transactions.feature, master-data.feature and recurring-rules-materialization.feature.
   evidence: Split from Build B on 2026-11-08 at the user's choice; skipped months (Build B1) is built first. Payment lines change the stored transaction shape, so this build needs one site-data clear.
+- source_spec: none
+  summary: Build F1b — Google sign-in against fino-planner-dev (Firebase SDK wired from `.env`), the cloud key profile at /users/{uid} (KDF parameters, salt, verification hash) and second-device set-up from the same passphrase; nothing else uploaded (architecture §10).
+  evidence: Split from Build F1 on 2026-11-13 at the user's choice; F1a (security hardening and the January-rules re-import) is built first because the uploaded profile must already carry the 600,000-iteration parameters.
+- source_spec: none
+  summary: Build F1c — an outbox entry and deletion marker written in the same Dexie transaction as every repository write (transactions, rule groups with versions, metadata), for F2's push (architecture §5, §10).
+  evidence: Split from Build F1 on 2026-11-13 at the user's choice; independent of F1a and F1b, invisible to the user, and adding tables needs no site-data clear. Planned after F1b.
+- source_spec: `_bmad-output/implementation-artifacts/spec-build-f1a-security-hardening.md`
+  summary: `vite build --mode prod` (the v1.0.0 build that loads `.env.prod`) gets base `/` instead of `/fino-planner/`, because `vite.config.ts` sets the GitHub Pages base only when `mode === 'production'`.
+  evidence: Found while planning F1a; harmless until the release pipeline builds with `--mode prod`, which must also pick the base path (e.g. by command, with `e2e` the only exception).

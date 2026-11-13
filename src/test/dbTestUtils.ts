@@ -5,13 +5,14 @@ import { MetadataService } from '../services/MetadataService';
 
 /**
  * Call at the top of a service-layer test file (before any `describe`). Unlocks
- * CryptoService once for the whole file (PBKDF2 is deliberately slow — no need to repeat
- * it per test) and clears every Dexie table before each test so tests don't leak state.
+ * CryptoService once for the whole file — with few PBKDF2 iterations, since the real 600,000
+ * are deliberately slow and only CryptoService/AuthService tests need them — and clears every
+ * Dexie table before each test so tests don't leak state.
  */
 export function setUpTestDatabase(): void {
   beforeAll(async () => {
     if (!cryptoService.isUnlocked) {
-      await cryptoService.setUpPassphrase('test-passphrase-not-for-real-use');
+      await cryptoService.setUpPassphrase('test-passphrase-not-for-real-use', 1_000);
     }
   });
 

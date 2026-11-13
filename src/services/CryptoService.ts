@@ -1,7 +1,9 @@
 // Key derivation & encrypt/decrypt primitives — architecture.md §8.2.
 // The derived data key lives only in memory for the session; it is never persisted.
 
-const PBKDF2_ITERATIONS = 210_000;
+import type { KeyProfile } from '../models/KeyProfile';
+
+export const DEFAULT_ITERATIONS = 600_000;
 
 function toBase64(bytes: ArrayBuffer | Uint8Array): string {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -17,26 +19,33 @@ function fromBase64(base64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function importPassphraseKey(passphrase: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, [
-    'deriveBits',
-  ]);
-}
-
-/** `info` separates the verification hash and the data key so one can't be derived from the other. */
-async function deriveBits(
+/**
+ * One slow PBKDF2 run gives a master secret; HKDF splits it into the verification hash and
+ * the data key, so neither can be derived from the other.
+ */
+async function deriveSecrets(
   passphrase: string,
-  salt: Uint8Array,
-  info: string,
-  bitLength: number,
-): Promise<ArrayBuffer> {
-  const keyMaterial = await importPassphraseKey(passphrase);
-  const saltWithInfo = new Uint8Array([...salt, ...new TextEncoder().encode(info)]);
-  return crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: saltWithInfo, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-    keyMaterial,
-    bitLength,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number,
+): Promise<{ verificationHash: string; dataKey: CryptoKey }> {
+  const encoder = new TextEncoder();
+  // NFKC: the same passphrase typed on another device's keyboard may arrive in another Unicode form.
+  const passphraseBytes = encoder.encode(passphrase.normalize('NFKC'));
+  const passphraseKey = await crypto.subtle.importKey('raw', passphraseBytes, 'PBKDF2', false, ['deriveBits']);
+  const master = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    passphraseKey,
+    256,
   );
+  const masterKey = await crypto.subtle.importKey('raw', master, 'HKDF', false, ['deriveBits', 'deriveKey']);
+  const hkdf = (info: string) => ({ name: 'HKDF', hash: 'SHA-256', salt, info: encoder.encode(info) });
+
+  const verificationBits = await crypto.subtle.deriveBits(hkdf('verify'), masterKey, 256);
+  const dataKey = await crypto.subtle.deriveKey(hkdf('data'), masterKey, { name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
+  return { verificationHash: toBase64(verificationBits), dataKey };
 }
 
 export class CryptoService {
@@ -46,29 +55,23 @@ export class CryptoService {
     return this.dataKey !== null;
   }
 
-  /** First run: generates a salt, derives + holds the session key, returns what to persist. */
-  async setUpPassphrase(passphrase: string): Promise<{ salt: string; verificationHash: string }> {
+  /** First run: generates a salt, derives + holds the session key, returns the profile to persist. */
+  async setUpPassphrase(passphrase: string, iterations = DEFAULT_ITERATIONS): Promise<KeyProfile> {
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    const verificationBits = await deriveBits(passphrase, salt, 'verify', 256);
-    const dataKeyBits = await deriveBits(passphrase, salt, 'data', 256);
-    this.dataKey = await crypto.subtle.importKey('raw', dataKeyBits, 'AES-GCM', false, [
-      'encrypt',
-      'decrypt',
-    ]);
-    return { salt: toBase64(salt), verificationHash: toBase64(verificationBits) };
+    const { verificationHash, dataKey } = await deriveSecrets(passphrase, salt, iterations);
+    this.dataKey = dataKey;
+    return { kdf: 'PBKDF2-SHA256', iterations, salt: toBase64(salt), verificationHash };
   }
 
-  /** Returning session: verifies against the stored hash, then derives + holds the session key. */
-  async unlock(passphrase: string, storedSalt: string, storedVerificationHash: string): Promise<boolean> {
-    const salt = fromBase64(storedSalt);
-    const verificationBits = await deriveBits(passphrase, salt, 'verify', 256);
-    if (toBase64(verificationBits) !== storedVerificationHash) return false;
-
-    const dataKeyBits = await deriveBits(passphrase, salt, 'data', 256);
-    this.dataKey = await crypto.subtle.importKey('raw', dataKeyBits, 'AES-GCM', false, [
-      'encrypt',
-      'decrypt',
-    ]);
+  /** Returning session: derives with the profile's settings, checks the hash, then holds the key. */
+  async unlock(passphrase: string, profile: KeyProfile): Promise<boolean> {
+    const { verificationHash, dataKey } = await deriveSecrets(
+      passphrase,
+      fromBase64(profile.salt),
+      profile.iterations,
+    );
+    if (verificationHash !== profile.verificationHash) return false;
+    this.dataKey = dataKey;
     return true;
   }
 

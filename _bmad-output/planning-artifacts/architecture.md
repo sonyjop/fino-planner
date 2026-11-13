@@ -463,10 +463,11 @@ Dexie/IndexedDB can't query ciphertext, so encryption is **field-level**, not wh
 
 ### 8.2 Key derivation & unlock flow
 
-- **First run**: user sets a passphrase. Generate a random salt. Derive two independent values via PBKDF2-SHA256 (210,000 iterations today; raised to 600,000 — current OWASP guidance for SHA-256 — with the parameters stored, in Firebase build F1; Web Crypto `SubtleCrypto`), never the passphrase itself is stored:
+- **First run**: user sets a passphrase of at least 12 characters (a hint rates it Weak / Fair / Strong). Generate a random 16-byte salt. One PBKDF2-SHA256 run at 600,000 iterations (current OWASP guidance; Build F1a, 2026-11-13) gives a master secret, and HKDF-SHA256 splits it into two independent values (Web Crypto `SubtleCrypto`); the passphrase (normalized to Unicode NFKC, so every keyboard gives the same bytes) is never stored. The profile — `{ kdf: 'PBKDF2-SHA256', iterations, salt, verificationHash }` (`models/KeyProfile`) — is stored, and unlock always derives with the stored values, so the count can rise later for new profiles:
   - `verificationHash` — stored locally, used only to check a re-entered passphrase is correct.
   - `dataKey` — an AES-GCM 256 key, held **only in memory** for the session (module-level, not in Zustand/devtools-visible state), used by the repository decorators (8.3). Re-derived from the passphrase on every unlock; never persisted anywhere.
-- **Every subsequent app open**: `UnlockScreen` prompts for the passphrase; `CryptoService` re-derives `verificationHash` and compares; on match, derives and holds `dataKey`, sets `authStore.isUnlocked = true`.
+- **Every subsequent app open**: `UnlockScreen` prompts for the passphrase; `CryptoService` re-derives `verificationHash` and compares; on match, derives and holds `dataKey`, sets `authStore.isUnlocked = true`. A profile without the stored settings (saved before F1a) isn't migrated: the screen asks to clear the site's data.
+- **Auto-lock**: after 5 minutes in the background (checked on return) or 10 minutes without a tap, key press or scroll, `AuthService.lock()` reloads the page, which drops the key, every decrypted store and any open sheet (`services/AutoLock`).
 - **Accepted risk**: there is no recovery path — a lost passphrase means the encrypted data is unrecoverable. With end-to-end encrypted sync (§10) the cloud copy protects against losing a device, not against forgetting the passphrase.
 
 ### 8.3 Where this lives in the architecture
@@ -500,7 +501,7 @@ New pieces added to §3's folder structure:
 ```ts
 db.version(1).stores({
   // ...existing tables (§6.1)...
-  authConfig: 'id',   // single record: { id: 'default', salt, verificationHash }
+  authConfig: 'id',   // single record: { id: 'default', kdf, iterations, salt, verificationHash }
 });
 ```
 
@@ -541,7 +542,7 @@ Decided with Sony: **end-to-end encrypted**, **Firebase first** (before the rele
 - Conflicts: per document, the change made latest wins, compared by `changedAt` (the device's clock when the change was made; phones keep time automatically); a tie goes to the later `syncedAt`. For a rule, the whole group with its versions is one document. When an incoming change replaces something edited on this device, the app says "Updated from another device". Detail for F3: a losing rule version that a recorded month points at is kept as `replaced` history, so the month's link still resolves.
 - After a pull, the FY summaries are rebuilt (domain events).
 
-**Before any data leaves the device (F1)**: PBKDF2 iterations 210,000 → 600,000 with the parameters stored (changing them later would mean re-encrypting the cloud copy); passphrase of at least 12 characters with a strength hint; auto-lock when the app goes to the background or sits idle; a Content Security Policy.
+**Before any data leaves the device (F1a, done 2026-11-13)**: PBKDF2 iterations 210,000 → 600,000 with the parameters stored (changing them later would mean re-encrypting the cloud copy); passphrase of at least 12 characters with a strength hint; auto-lock after 5 minutes in the background or 10 idle; a Content Security Policy, injected into builds as a meta tag (the dev server has none: its hot reload uses inline scripts), allowing only the app's own files — F1b adds the Firebase origins.
 
 **Environments**: `fino-planner-dev` (wipeable — tests, e2e and trial use) and `fino-planner-prod` (real data). Until the migration framework exists, only dev holds data: a schema change can still be handled by wiping it. Prod opens with v1.0.0. Both on the free Spark plan; hosting stays on GitHub Pages. Config: `.env` holds the dev project's web config (dev server, tests, e2e and every build before v1.0.0); `.env.prod` holds prod's (created 2026-11-10) and is loaded only by `vite build --mode prod`. Both are committed: a Firebase web config is public by design. Analytics is never loaded, so the prod project's `measurementId` is left out.
 

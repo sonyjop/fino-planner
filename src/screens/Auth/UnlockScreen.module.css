@@ -54,6 +54,15 @@
   cursor: not-allowed;
 }
 
+/* Keeps one line's height while empty, so the form doesn't shift as the hint appears. */
+.strength {
+  margin: calc(-1 * var(--space-1)) 0 0;
+  min-height: 1.2em;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
 .error {
   margin: 0;
   color: var(--color-expense);

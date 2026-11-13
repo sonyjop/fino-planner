@@ -6,6 +6,9 @@ Feature: Local passphrase lock
   All data is encrypted at rest. The key lives only in memory for the session, so
   every reload locks the app again. There is no recovery. (architecture.md §8)
 
+  The app locks itself, by reloading, after 5 minutes in the background or 10 minutes
+  without a tap, key press or scroll; anything unsaved in an open sheet is lost.
+
   Background:
     Given today is 2 November 2026
 
@@ -24,14 +27,40 @@ Feature: Local passphrase lock
     When I fill "Passphrase" with "a"
     Then the "Create passphrase" button is enabled
 
-  Scenario: A passphrase must be at least 8 characters
+  Scenario: A passphrase must be at least 12 characters
     Given no passphrase has been set on this device
     When I open the app
-    And I fill "Passphrase" with "short"
-    And I fill "Confirm passphrase" with "short"
+    And I fill "Passphrase" with "short horse"
+    And I fill "Confirm passphrase" with "short horse"
     And I tap "Create passphrase"
-    Then I see "Use at least 8 characters."
+    Then I see "Use at least 12 characters."
     And the app is still locked
+
+  Scenario: The hint counts characters up to 12
+    Given no passphrase has been set on this device
+    When I open the app
+    Then there is no passphrase hint
+    When I fill "Passphrase" with "short"
+    Then the passphrase hint reads "At least 12 characters (5 so far)"
+
+  Scenario Outline: The hint rates a passphrase that is long enough
+    Given no passphrase has been set on this device
+    When I open the app
+    And I fill "Passphrase" with "<passphrase>"
+    Then the passphrase hint reads "<hint>"
+
+    Examples:
+      | passphrase            | hint                                |
+      | aaaaaaaaaaaaab        | Weak — avoid repeated characters.   |
+      | correct horse         | Fair — a longer phrase is stronger. |
+      | correct horse battery | Strong                              |
+      | Correct horse 1       | Strong                              |
+
+  Scenario: The hint is only shown while creating a passphrase
+    Given a passphrase "correct horse" has been set on this device
+    When I open the app
+    And I fill "Passphrase" with "short"
+    Then there is no passphrase hint
 
   Scenario: Both passphrase fields must match
     Given no passphrase has been set on this device
@@ -93,3 +122,48 @@ Feature: Local passphrase lock
     And I fill "Passphrase" with "correct horse"
     And I tap "Unlock"
     Then "Grocery" is listed under Upcoming
+
+  Scenario: Data from an older version asks me to clear the site's data
+    Given this device holds data from an older version of finoPlanner
+    When I open the app
+    Then I see "This device holds data from an older version of finoPlanner. Clear this site's data to start again."
+    And I do not see a "Passphrase" field
+    And the app is still locked
+
+  Scenario: Coming back within 5 minutes keeps the app unlocked
+    Given I have unlocked the app with "correct horse"
+    When the app goes to the background for 4 minutes
+    Then I see the "Cashflow" screen
+
+  Scenario: Five minutes in the background locks the app
+    Given I have unlocked the app with "correct horse"
+    When the app goes to the background for 5 minutes
+    Then I see "Enter your passphrase to continue."
+    And the app is still locked
+
+  Scenario: Ten minutes without a tap locks the app
+    Given I have unlocked the app with "correct horse"
+    When 10 minutes pass without a tap
+    Then I see "Enter your passphrase to continue."
+    And the app is still locked
+
+  Scenario: Using the app keeps it unlocked
+    Given I have unlocked the app with "correct horse"
+    When 9 minutes pass without a tap
+    And I open the "Rules" tab
+    And 9 minutes pass without a tap
+    Then I see the "Recurring Rules" screen
+
+  Scenario: Unlocking after an auto-lock shows my data
+    Given I have unlocked the app with "correct horse"
+    And these transactions exist:
+      | Title   | Type    | Amount | Sub-category         | Date       | Status  |
+      | Grocery | Expense | 500    | Essentials › Grocery | 2026-11-10 | Planned |
+    When 10 minutes pass without a tap
+    And I fill "Passphrase" with "correct horse"
+    And I tap "Unlock"
+    Then "Grocery" is listed under Upcoming
+
+  Scenario: The app runs under a strict content security policy
+    Given I have unlocked the app with "correct horse"
+    Then the page carries a content security policy that allows only its own files

@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { APP_SLUG } from '../../config/app';
+import type { KeyProfile } from '../../models/KeyProfile';
 import type { MetadataGroup } from '../../models/MetadataGroup';
 import type {
   StoredFiscalYearSummaryRecord,
@@ -22,10 +23,8 @@ export interface MonthCacheMetaRecord {
   lastAccessedAt: string;
 }
 
-export interface AuthConfigRecord {
+export interface AuthConfigRecord extends KeyProfile {
   id: 'default';
-  salt: string;
-  verificationHash: string;
 }
 
 class FinoPlannerDB extends Dexie {

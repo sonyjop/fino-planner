@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
+import { APP_SLUG } from '../../src/config/app';
 
 export const DEFAULT_PASSPHRASE = 'correct horse';
 
@@ -56,6 +57,8 @@ export type Row = Record<string, string>;
 export class App {
   passphrase = DEFAULT_PASSPHRASE;
   scratch: Record<string, unknown> = {};
+  /** The browser's fixed "now", in ms; set by `setToday`. */
+  private now: number | null = null;
 
   constructor(readonly page: Page) {}
 
@@ -101,12 +104,54 @@ export class App {
   }
 
   async setToday(dateText: string): Promise<void> {
-    await this.page.clock.setFixedTime(`${isoDate(dateText)}T10:00:00+05:30`);
+    this.now = Date.parse(`${isoDate(dateText)}T10:00:00+05:30`);
+    await this.page.clock.setFixedTime(this.now);
     // Stores read "now" when the app starts, so a running app restarts on the new day.
     if (this.loaded) {
       await this.page.reload();
       await this.unlock();
     }
+  }
+
+  /** Moves the fixed clock on; with `fireTimers`, timers due in that span run once at the new time. */
+  async passTime(minutes: number, { fireTimers }: { fireTimers: boolean }): Promise<void> {
+    if (this.now === null) throw new Error('Set "today" before letting time pass');
+    this.now += minutes * 60_000;
+    await this.page.clock.setFixedTime(this.now);
+    if (fireTimers) await this.page.clock.fastForward(minutes * 60_000);
+  }
+
+  /** Fires `visibilitychange` as if the app went to (or came back from) the background. */
+  async setVisibility(state: 'hidden' | 'visible'): Promise<void> {
+    await this.page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' });
+      // After this call returns: a lock reloads the page, which would cut the call short.
+      setTimeout(() => document.dispatchEvent(new Event('visibilitychange')), 0);
+    }, state);
+  }
+
+  /** Stores a passphrase profile in the shape used before the 600,000-iteration key (Build F1a). */
+  async seedOutdatedProfile(): Promise<void> {
+    await this.open();
+    await expect(this.page.getByRole('button', { name: 'Create passphrase' })).toBeVisible();
+    await this.page.evaluate(
+      (name) =>
+        new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open(name);
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const tx = request.result.transaction('authConfig', 'readwrite');
+            tx.objectStore('authConfig').put({ id: 'default', salt: 'c2FsdA==', verificationHash: 'aGFzaA==' });
+            tx.oncomplete = () => {
+              request.result.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+      APP_SLUG,
+    );
   }
 
   // --- Screens, tabs and sheets ----------------------------------------------
@@ -546,7 +591,13 @@ export class App {
 
 export const test = base.extend<{ app: App }>({
   app: async ({ page }, use) => {
+    // Builds carry a Content Security Policy; anything it blocks fails the scenario.
+    const violations: string[] = [];
+    page.on('console', (message) => {
+      if (message.text().includes('Content Security Policy')) violations.push(message.text());
+    });
     await use(new App(page));
+    expect(violations, 'Content Security Policy violations').toEqual([]);
   },
 });
 

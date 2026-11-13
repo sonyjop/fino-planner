@@ -46,6 +46,36 @@ When(/^I reload the page$/, async ({ page }) => {
   await page.reload();
 });
 
+Given(/^this device holds data from an older version of finoPlanner$/, async ({ app }) => {
+  await app.seedOutdatedProfile();
+});
+
+When(/^the app goes to the background for (\d+) minutes$/, async ({ app }, minutes: string) => {
+  await app.setVisibility('hidden');
+  await app.passTime(Number(minutes), { fireTimers: false });
+  await app.setVisibility('visible');
+});
+
+When(/^(\d+) minutes pass without a tap$/, async ({ app }, minutes: string) => {
+  await app.passTime(Number(minutes), { fireTimers: true });
+});
+
+Then(/^the passphrase hint reads "([^"]*)"$/, async ({ page }, text: string) => {
+  await expect(page.getByRole('status')).toHaveText(text);
+});
+
+Then(/^there is no passphrase hint$/, async ({ page }) => {
+  await expect(page.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
+});
+
+Then(/^the page carries a content security policy that allows only its own files$/, async ({ page }) => {
+  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "object-src 'none'"]) {
+    expect(policy).toContain(directive);
+  }
+  expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
+});
+
 When(/^I reload the page and unlock the app$/, async ({ app, page }) => {
   await page.reload();
   await app.unlockWith();

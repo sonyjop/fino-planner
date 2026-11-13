@@ -24,6 +24,10 @@ every change, major or minor.
   - Optional columns may be left out. `Sub-category` is written as the picker shows it,
     `Category › Sub-category`. `Paid with` is an instrument as listed, e.g. `HDFC Regalia ••4321`.
   - A transaction with Status `Completed` is created directly as completed (nothing planned).
+- **Time passing.** `When 10 minutes pass without a tap` moves the fixed clock on and runs the
+  app's timers once; `When the app goes to the background for 5 minutes` hides the page, moves
+  the clock on and shows it again. Both need "today" set first. Any Content Security Policy
+  violation fails the scenario.
 - **Dates.** Sentences use `2 November 2026`; table cells use ISO `2026-11-02`.
   `When I go to <Month Year>` opens the Cashflow tab on that month.
 - **Known failures are intended.** Where the UI falls short of the behaviour described,
