@@ -25,3 +25,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-build-f1a-security-hardening.md`
   summary: `vite build --mode prod` (the v1.0.0 build that loads `.env.prod`) gets base `/` instead of `/fino-planner/`, because `vite.config.ts` sets the GitHub Pages base only when `mode === 'production'`.
   evidence: Found while planning F1a; harmless until the release pipeline builds with `--mode prod`, which must also pick the base path (e.g. by command, with `e2e` the only exception).
+- source_spec: `_bmad-output/implementation-artifacts/spec-meal-card-payment-mode.md`
+  summary: The e2e `app.unlock()` helper can time out under a full parallel run because a passphrase set-up or unlock (600,000 PBKDF2 iterations since F1a) may take more than the 5-second `expectScreen('Cashflow')` wait inside its 25-second retry.
+  evidence: The full run on 2026-11-13 (20 min) failed "Creating a yearly rule" with the Cashflow heading present in the snapshot just after the 25 s limit; the scenario passed alone in 6 s. It predates this change and comes from F1a's iteration count. A likely fix is a longer screen wait after submitting the passphrase in `e2e/support/app.ts`.

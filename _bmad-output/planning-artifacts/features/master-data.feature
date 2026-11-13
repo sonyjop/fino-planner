@@ -5,7 +5,7 @@ Feature: Master Data
 
   The third tab. It holds two two-level lists that work the same way:
   - Categories → sub-categories (e.g. Housing › House Rent). Fully mine to manage.
-  - Payment modes → instruments (e.g. Credit Card › HDFC Regalia ••4321). The six
+  - Payment modes → instruments (e.g. Credit Card › HDFC Regalia ••4321). The seven
     modes are fixed; the instruments under them are mine.
 
   Rules that apply throughout:
@@ -44,7 +44,7 @@ Feature: Master Data
       | Transport  | 5 sub-categories |
       | Protection | 3 sub-categories |
       | Lifestyle  | 8 sub-categories |
-    And the Payment section shows, in order, "Credit Card", "Debit Card", "UPI", "Net Banking", "Cash" and "Wallet"
+    And the Payment section shows, in order, "Credit Card", "Debit Card", "UPI", "Net Banking", "Cash", "Wallet" and "Meal Card"
     And "Cash" has one instrument, "Cash"
     # Each appears exactly once, even if the app starts twice at the same moment
     # (two tabs, or the dev server's double start).
@@ -290,7 +290,7 @@ Feature: Master Data
 
   Scenario: The payment modes are fixed
     When I open the "Master Data" tab
-    Then the Payment section shows exactly "Credit Card", "Debit Card", "UPI", "Net Banking", "Cash" and "Wallet"
+    Then the Payment section shows exactly "Credit Card", "Debit Card", "UPI", "Net Banking", "Cash", "Wallet" and "Meal Card"
     And each payment mode offers only an "Add instrument to <mode>" button
     And no payment mode can be renamed, archived or deleted
 
@@ -310,6 +310,23 @@ Feature: Master Data
     And I fill "Nickname" with "GPay (SBI Savings)"
     And I tap "Add instrument"
     Then "UPI" lists the instrument "GPay (SBI Savings)"
+
+  Scenario: Paying with a meal card
+    # Meal Card is for employer meal-benefit cards such as Pluxee, whose balance can only be
+    # spent on food, so it is kept apart from Wallet.
+    When I open the "Master Data" tab
+    And I tap "Add instrument to Meal Card"
+    And I fill "Nickname" with "Pluxee"
+    And I tap "Add instrument"
+    Then "Meal Card" lists the instrument "Pluxee"
+    When I open the "Cashflow" tab
+    And I tap "Add transaction"
+    And I fill "Title" with "Lunch"
+    And I fill "Amount" with "450"
+    And I choose "Lifestyle › Dining Out" for "Sub-category"
+    And I choose "Pluxee" for "Paid with"
+    And I tap "Save"
+    Then the "Lunch" row shows "Meal Card · Pluxee"
 
   Scenario Outline: Last 4 digits must be exactly 4 digits
     When I open the "Master Data" tab

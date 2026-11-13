@@ -3,13 +3,13 @@ import type { ISODateString } from './common';
 /**
  * Master Data is two two-level hierarchies built from the same primitive (architecture.md §2.2):
  * - 'category' groups (Housing, Essentials…) whose items are sub-categories — user-managed.
- * - 'paymentMode' groups — exactly six, fixed and system-defined — whose items are the
+ * - 'paymentMode' groups — exactly seven, fixed and system-defined — whose items are the
  *   user's instruments (cards, UPI handles, bank logins…).
  * Transactions and rules store only the leaf item id; the group is always derived.
  */
 export type MetadataGroupKey = 'category' | 'paymentMode';
 
-export type PaymentModeCode = 'creditCard' | 'debitCard' | 'upi' | 'netBanking' | 'cash' | 'wallet';
+export type PaymentModeCode = 'creditCard' | 'debitCard' | 'upi' | 'netBanking' | 'cash' | 'wallet' | 'mealCard';
 
 export interface MetadataItem {
   /** Globally unique, so a leaf id alone identifies its parent group. */
@@ -34,7 +34,7 @@ export interface MetadataGroup {
   name: string;
   icon: string;
   color: string;
-  /** True for the six payment modes: cannot be added, renamed, reordered, archived or deleted. */
+  /** True for the seven payment modes: cannot be added, renamed, reordered, archived or deleted. */
   isSystem: boolean;
   archived: boolean;
   /** Stamped when any of its items is first used; never cleared. */

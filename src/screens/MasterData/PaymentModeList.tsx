@@ -10,7 +10,7 @@ interface PaymentModeListProps {
   showArchived: boolean;
 }
 
-/** The six modes are fixed (no add/rename/archive); only their instruments are managed here. */
+/** The seven modes are fixed (no add/rename/archive); only their instruments are managed here. */
 export default function PaymentModeList({ paymentModes, showArchived }: PaymentModeListProps) {
   const openSheet = useUiStore((s) => s.openSheet);
 

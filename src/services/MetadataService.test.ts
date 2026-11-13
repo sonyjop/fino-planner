@@ -38,11 +38,11 @@ describe('MetadataService', () => {
   });
 
   describe('seed', () => {
-    it('loads starter categories with sub-categories, six fixed payment modes and a system Cash instrument', async () => {
+    it('loads starter categories with sub-categories, seven fixed payment modes and a system Cash instrument', async () => {
       const all = await groups();
       expect((await category('Housing')).items.map((i) => i.label)).toContain('House Rent');
       expect(groupsByKey(all, 'paymentMode').map((g) => g.name)).toEqual([
-        'Credit Card', 'Debit Card', 'UPI', 'Net Banking', 'Cash', 'Wallet',
+        'Credit Card', 'Debit Card', 'UPI', 'Net Banking', 'Cash', 'Wallet', 'Meal Card',
       ]);
       const cash = await mode('Cash');
       expect(cash.items).toEqual([expect.objectContaining({ label: 'Cash', isSystem: true })]);
@@ -65,7 +65,7 @@ describe('MetadataService', () => {
       expect(groupsByKey(all, 'category').map((g) => g.name)).toEqual([
         'Housing', 'Income', 'Essentials', 'Transport', 'Protection', 'Lifestyle',
       ]);
-      expect(groupsByKey(all, 'paymentMode')).toHaveLength(6);
+      expect(groupsByKey(all, 'paymentMode')).toHaveLength(7);
     });
   });
 

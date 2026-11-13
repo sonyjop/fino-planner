@@ -52,7 +52,7 @@ Behaviour is specified in `features/master-data.feature`. Master Data holds two 
 | Hierarchy | Group (parent) | Item (leaf) | Who manages it |
 |---|---|---|---|
 | Categories | `key: 'category'`: Housing, Essentials, Income… | sub-category: House Rent, Grocery… | User: add, rename, recolour, archive |
-| Payment | `key: 'paymentMode'`: exactly six fixed groups (Credit Card, Debit Card, UPI, Net Banking, Cash, Wallet) | instrument: "HDFC Regalia ••4321", "GPay (SBI Savings)" | Modes are system-defined and immutable. Instruments are user-managed, except the built-in "Cash" instrument |
+| Payment | `key: 'paymentMode'`: exactly seven fixed groups (Credit Card, Debit Card, UPI, Net Banking, Cash, Wallet, Meal Card) | instrument: "HDFC Regalia ••4321", "GPay (SBI Savings)" | Modes are system-defined and immutable. Instruments are user-managed, except the built-in "Cash" instrument |
 
 Rules that keep every unit consistent:
 
@@ -62,17 +62,17 @@ Rules that keep every unit consistent:
 - **Archive, never delete, once used.** Groups and items carry `archived`. Archived entries are hidden from pickers but always resolvable for display and aggregation. Archiving a category archives its sub-categories; restoring a sub-category restores its parent. Permanent deletion is allowed only while `firstUsedAt` is unset. That flag is stamped the first time any transaction or rule version references the entry, and never cleared, so "ever used" survives the deletion of the transaction that used it.
 - **No sensitive numbers.** Master Data is stored unencrypted (§8.1). An instrument holds a nickname plus optional `last4` (exactly 4 digits). A nickname containing a run of more than 4 digits is rejected.
 - **No other enumerations in v1.** The old `status` and `account` groups are gone. Custom user-defined groups are out of scope. Payment mode and instrument are descriptive only: no balances or transfers in v1.
-- **Seeding** happens on first run only, as one atomic step (`metadataRepository.seedIfEmpty`, a single read-write transaction), so overlapping first-run loads — two tabs, or React StrictMode's double effect in dev — seed exactly once. Starter categories come with their sub-categories; the six payment modes come with the system "Cash" instrument under Cash.
+- **Seeding** happens on first run only, as one atomic step (`metadataRepository.seedIfEmpty`, a single read-write transaction), so overlapping first-run loads — two tabs, or React StrictMode's double effect in dev — seed exactly once. Starter categories come with their sub-categories; the seven payment modes come with the system "Cash" instrument under Cash. Meal Card (added 2026-11-13) is for employer meal-benefit cards such as Pluxee, whose balance can only be spent on food.
 
 ```ts
 interface MetadataGroup {
   id: string;
   key: 'category' | 'paymentMode';
-  systemCode?: 'creditCard' | 'debitCard' | 'upi' | 'netBanking' | 'cash' | 'wallet'; // paymentMode groups only
+  systemCode?: 'creditCard' | 'debitCard' | 'upi' | 'netBanking' | 'cash' | 'wallet' | 'mealCard'; // paymentMode groups only
   name: string;
   icon: string;
   color: string;
-  isSystem: boolean;      // true for the six payment modes: cannot be added, renamed, reordered, archived or deleted
+  isSystem: boolean;      // true for the seven payment modes: cannot be added, renamed, reordered, archived or deleted
   archived: boolean;      // categories only
   firstUsedAt?: string;   // set on first reference by any transaction/rule (via its items); never cleared
   items: MetadataItem[];

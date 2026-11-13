@@ -45,6 +45,8 @@ export const PAYMENT_MODES: { code: PaymentModeCode; name: string; icon: string 
   { code: 'netBanking', name: 'Net Banking', icon: 'bank' },
   { code: 'cash', name: 'Cash', icon: 'wallet' },
   { code: 'wallet', name: 'Wallet', icon: 'wallet' },
+  // Employer meal-benefit cards such as Pluxee: the balance can only be spent on food.
+  { code: 'mealCard', name: 'Meal Card', icon: 'card' },
 ];
 
 /**
