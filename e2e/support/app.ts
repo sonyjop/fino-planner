@@ -426,6 +426,7 @@ export class App {
     await this.addTransaction({ Title: title, Amount: '1', 'Sub-category': subCategory, Date: '2026-11-28', 'Paid with': paidWith ?? '' });
     await (await this.row(title)).click();
     await this.tap('Delete');
+    await this.tap('Delete permanently');
     await this.expectSheetClosed();
   }
 

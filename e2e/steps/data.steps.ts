@@ -73,6 +73,7 @@ Given(/^I have moved "([^"]*)" back to planned$/, async ({ app }, title: string)
 Given(/^I have deleted the transaction "([^"]*)"$/, async ({ app }, title: string) => {
   await (await app.row(title)).click();
   await app.tap('Delete');
+  await app.tap('Delete permanently');
   await app.expectSheetClosed();
 });
 

@@ -59,6 +59,7 @@ export default function TransactionFormSheet() {
   const [notes, setNotes] = useState('');
   const [statusKind, setStatusKind] = useState<TransactionStatusKind>('planned');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [originRule, setOriginRule] = useState<{ name: string; version: number; ruleGroupId: string } | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
@@ -194,12 +195,21 @@ export default function TransactionFormSheet() {
     }
   }
 
-  async function handleDelete() {
+  async function deleteExisting() {
     if (!existing) return;
     setSubmitting(true);
     await remove(existing.id);
     setSubmitting(false);
     closeSheet();
+  }
+
+  // The first tap only asks; the second deletes (the same two taps as Master Data's Remove).
+  function handleDelete() {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
+    }
+    void deleteExisting();
   }
 
   async function handleSkip() {
@@ -232,7 +242,7 @@ export default function TransactionFormSheet() {
       <BottomSheet title={existing.title} onClose={closeSheet}>
         {originLink}
         <p className={styles.note}>Skipped — this month was never paid.</p>
-        <Button type="button" variant="secondary" onClick={handleDelete} disabled={submitting}>
+        <Button type="button" variant="secondary" onClick={deleteExisting} disabled={submitting}>
           Undo skip
         </Button>
       </BottomSheet>
@@ -429,7 +439,7 @@ export default function TransactionFormSheet() {
 
         {existing && !isVirtual && (
           <Button type="button" variant="destructive" onClick={handleDelete} disabled={submitting}>
-            Delete
+            {confirmingDelete ? 'Delete permanently' : 'Delete'}
           </Button>
         )}
       </form>

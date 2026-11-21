@@ -90,6 +90,7 @@ export default function RuleFormSheet() {
   const [neverEnding, setNeverEnding] = useState(true);
   const [endDate, setEndDate] = useState(todayDateString());
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<RuleSnapshot | null>(null);
   const [viewingVersion, setViewingVersion] = useState<RuleVersion | null>(null);
@@ -436,8 +437,13 @@ export default function RuleFormSheet() {
               </Button>
             )}
             {snapshot && recorded.length === 0 && (
-              <Button type="button" variant="destructive" onClick={() => run(() => remove(existing.group.id))} disabled={submitting}>
-                Delete rule
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => (confirmingDelete ? run(() => remove(existing.group.id)) : setConfirmingDelete(true))}
+                disabled={submitting}
+              >
+                {confirmingDelete ? 'Delete permanently' : 'Delete rule'}
               </Button>
             )}
             {snapshot && recorded.length > 0 && (
