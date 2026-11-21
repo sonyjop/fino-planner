@@ -116,7 +116,8 @@ describe('AuthService', () => {
     });
   });
 
-  describe('setting up a new account', () => {
+  // These derive the real 600,000-iteration key, which can pass the 5 s default when the whole suite loads the CPU.
+  describe('setting up a new account', { timeout: 30_000 }, () => {
     it('uploads exactly the four key settings, then stores them with the account and unlocks', async () => {
       identity.createProfile.mockResolvedValue(undefined);
 
