@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// finoPlanner (architecture.md §10). Publish in the Firebase console: Firestore > Rules.
+// Build F1b: a signed-in person may read and create their own key profile, and nothing else.
+// The profile can't be replaced or deleted from the app, so a second device can't be locked out
+// by an overwrite; F4 hardens these rules and adds the data collections.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, create: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

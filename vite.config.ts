@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { APP_NAME } from './src/config/app';
 import { basePath } from './src/config/basePath';
@@ -12,36 +12,46 @@ function appNameHtml(): Plugin {
   };
 }
 
-// Only the app's own files may load or be fetched (architecture.md §10). F1b adds the Firebase
-// origins it needs. GitHub Pages can't send headers, so the policy travels as a meta tag.
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ');
+// Only the app's own files may load or be fetched (architecture.md §10), plus what Google sign-in
+// through Firebase needs: its script (apis.google.com), the Google APIs it calls, and the
+// project's auth domain, which hosts the sign-in frame. GitHub Pages can't send headers, so the
+// policy travels as a meta tag.
+function contentSecurityPolicy(authDomain: string): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self' https://apis.google.com",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    `connect-src 'self' https://*.googleapis.com https://${authDomain}`,
+    `frame-src https://${authDomain}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
+}
 
 // Builds only: the dev server's hot reload relies on inline scripts.
-function contentSecurityPolicy(): Plugin {
+function contentSecurityPolicyPlugin(policy: string): Plugin {
   return {
     name: 'content-security-policy',
     apply: 'build',
     transformIndexHtml: () => [
       {
         tag: 'meta',
-        attrs: { 'http-equiv': 'Content-Security-Policy', content: CONTENT_SECURITY_POLICY },
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: policy },
         injectTo: 'head-prepend',
       },
     ],
   };
 }
 
-export default defineConfig((env) => ({
-  base: basePath(env),
-  plugins: [react(), appNameHtml(), contentSecurityPolicy()],
-}));
+export default defineConfig((env) => {
+  // The Firebase web config of the project this mode builds against (.env, or .env.prod).
+  const { VITE_FIREBASE_AUTH_DOMAIN: authDomain } = loadEnv(env.mode, '.', 'VITE_');
+  if (!authDomain) throw new Error(`VITE_FIREBASE_AUTH_DOMAIN is not set for mode "${env.mode}" (.env files)`);
+  return {
+    base: basePath(env),
+    plugins: [react(), appNameHtml(), contentSecurityPolicyPlugin(contentSecurityPolicy(authDomain))],
+  };
+});

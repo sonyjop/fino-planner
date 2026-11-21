@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
 import { APP_SLUG } from '../../src/config/app';
+import { FAKE_CANCEL_KEY, FAKE_CLOUD_KEY, FAKE_OFFLINE_KEY } from '../../src/services/identity/fakeKeys';
 
 export const DEFAULT_PASSPHRASE = 'correct horse';
 
@@ -77,8 +78,38 @@ export class App {
     await this.page.goto('/');
   }
 
+  get signInButton(): Locator {
+    return this.page.getByRole('button', { name: 'Continue with Google', exact: true });
+  }
+
+  /** Taps "Continue with Google"; the e2e build answers as a fixed test account. */
+  async signIn(): Promise<void> {
+    await this.signInButton.click();
+  }
+
+  /** Cuts or restores the stand-in's connection to the account, as if the internet went down. */
+  async setInternet(up: boolean): Promise<void> {
+    await this.page.evaluate(
+      ([key, down]) => (down ? localStorage.setItem(key, '1') : localStorage.removeItem(key)),
+      [FAKE_OFFLINE_KEY, up ? '' : 'down'],
+    );
+  }
+
+  /** The next sign-in is closed by the person before it finishes. */
+  async cancelNextSignIn(): Promise<void> {
+    await this.page.evaluate((key) => localStorage.setItem(key, '1'), FAKE_CANCEL_KEY);
+  }
+
+  /** What the account holds in the cloud: the stand-in keeps it in browser storage. */
+  async cloudProfiles(): Promise<Record<string, unknown>[]> {
+    const stored = await this.page.evaluate((key) => localStorage.getItem(key), FAKE_CLOUD_KEY);
+    return Object.values(JSON.parse(stored ?? '{}')) as Record<string, unknown>[];
+  }
+
   async setUpPassphrase(passphrase: string): Promise<void> {
     this.passphrase = passphrase;
+    await expect(this.signInButton.or(this.page.getByPlaceholder('Passphrase', { exact: true }))).toBeVisible();
+    if (await this.signInButton.isVisible()) await this.signIn();
     await this.page.getByPlaceholder('Passphrase', { exact: true }).fill(passphrase);
     await this.page.getByPlaceholder('Confirm passphrase', { exact: true }).fill(passphrase);
     await this.page.getByRole('button', { name: 'Create passphrase' }).click();
@@ -102,6 +133,7 @@ export class App {
     const unlock = this.page.getByRole('button', { name: 'Unlock', exact: true });
     await expect(async () => {
       if (await this.heading('Cashflow').isVisible()) return;
+      if (await this.signInButton.isVisible()) await this.signIn();
       await expect(create.or(unlock)).toBeVisible({ timeout: 2_000 });
       if (await create.isVisible()) await this.setUpPassphrase(this.passphrase);
       else await this.unlockWith();
@@ -138,16 +170,31 @@ export class App {
 
   /** Stores a passphrase profile in the shape used before the 600,000-iteration key (Build F1a). */
   async seedOutdatedProfile(): Promise<void> {
+    await this.seedProfile({ id: 'default', salt: 'c2FsdA==', verificationHash: 'aGFzaA==' });
+  }
+
+  /** Stores a profile with today's key settings but no linked account, as before Build F1b. */
+  async seedUnlinkedProfile(): Promise<void> {
+    await this.seedProfile({
+      id: 'default',
+      kdf: 'PBKDF2-SHA256',
+      iterations: 600_000,
+      salt: 'c2FsdA==',
+      verificationHash: 'aGFzaA==',
+    });
+  }
+
+  private async seedProfile(record: Record<string, unknown>): Promise<void> {
     await this.open();
-    await expect(this.page.getByRole('button', { name: 'Create passphrase' })).toBeVisible();
+    await expect(this.signInButton).toBeVisible();
     await this.page.evaluate(
-      (name) =>
+      ([name, profile]) =>
         new Promise<void>((resolve, reject) => {
           const request = indexedDB.open(name);
           request.onerror = () => reject(request.error);
           request.onsuccess = () => {
             const tx = request.result.transaction('authConfig', 'readwrite');
-            tx.objectStore('authConfig').put({ id: 'default', salt: 'c2FsdA==', verificationHash: 'aGFzaA==' });
+            tx.objectStore('authConfig').put(profile);
             tx.oncomplete = () => {
               request.result.close();
               resolve();
@@ -155,7 +202,7 @@ export class App {
             tx.onerror = () => reject(tx.error);
           };
         }),
-      APP_SLUG,
+      [APP_SLUG, record] as const,
     );
   }
 

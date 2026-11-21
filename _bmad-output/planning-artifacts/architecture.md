@@ -505,9 +505,19 @@ db.version(1).stores({
 });
 ```
 
-### 8.5 Google-account login (decided 2026-11-09)
+### 8.5 Sign-in and the account (decided 2026-11-09; built in F1b, 2026-11-21)
 
-Firebase Auth (Google Sign-In) gates the **Firestore sync boundary**: the `uid` partitions the cloud data (`/users/{uid}/…`) and Firestore security rules allow only its owner. The passphrase stays: it derives the key that encrypts everything before it leaves the device (§10), so Google sign-in decides *whose* data it is and the passphrase decides who can *read* it.
+Firebase Auth gates the **Firestore sync boundary**: the `uid` partitions the cloud data (`/users/{uid}/…`) and the security rules allow only its owner. The passphrase stays: it derives the key that encrypts everything before it leaves the device (§10), so signing in decides *whose* data it is and the passphrase decides who can *read* it.
+
+- **Sign-in comes first and is required.** There is no signed-out mode. A device with no local profile offers only "Continue with Google" (a popup started by a tap). The sign-in buttons are a list (`SIGN_IN_PROVIDERS`), and `IdentityService.signIn` takes a provider id, so Microsoft or an email link can join later (F1d) without touching the rules, the profile or the passphrase flow. The `uid` is the only identity; the email is shown on screen and never used as a key. Different providers give different uids unless the accounts are linked.
+- **New account, first device**: sign in → the passphrase set-up of §8.2 → the key profile `{ kdf, iterations, salt, verificationHash }` is uploaded to `/users/{uid}` → saved locally together with the `uid` → unlocked. The upload comes first: if it fails nothing is saved and the key is dropped. Nothing else is uploaded; the passphrase and the key never leave memory.
+- **Existing account, new device**: sign in → the cloud profile is found → "Enter the passphrase you set on your other device." → the same derivation from the cloud profile → profile saved locally with the `uid` → unlocked.
+- **Every later open**: the passphrase alone, from the local profile. No network and no Firebase code are needed (it is loaded on demand, only when a device has no linked profile).
+- **Wrong account**: "Signed in as … · Use a different account" signs out and returns to sign-in.
+- **Race**: the rules allow only create and read on the profile (`firestore.rules`), so two devices setting up at once keep the first one's settings; the loser re-reads, finds them and moves to the second-device step.
+- **Old devices**: a local profile without a `uid` is `outdated`; the device is told to clear its site data (clean-database policy).
+- **Tests** can't sign in to Google: the `--mode e2e` build swaps in `fakeIdentity` (a fixed test account whose "cloud" lives in browser storage). It is chosen by a build-time constant in `services/identity/index.ts`, so no other build contains it (checked by grepping the output).
+- **Content Security Policy**: besides the app's own files, `script-src` allows `apis.google.com`, `connect-src` allows `*.googleapis.com` and the project's auth domain, and `frame-src` allows the auth domain (the sign-in frame). The auth domain comes from the build's Firebase config.
 
 ---
 
@@ -541,6 +551,8 @@ Decided with Sony: **end-to-end encrypted**, **Firebase first** (before the rele
 - Pull: a new device downloads everything after sign-in and passphrase entry; afterwards a live listener brings in changes from other devices.
 - Conflicts: per document, the change made latest wins, compared by `changedAt` (the device's clock when the change was made; phones keep time automatically); a tie goes to the later `syncedAt`. For a rule, the whole group with its versions is one document. When an incoming change replaces something edited on this device, the app says "Updated from another device". Detail for F3: a losing rule version that a recorded month points at is kept as `replaced` history, so the month's link still resolves.
 - After a pull, the FY summaries are rebuilt (domain events).
+
+**Sign-in and the key profile (F1b, done 2026-11-21)**: see §8.5. Cloud rules for F1b are in `firestore.rules` (read and create of one's own profile only; published by hand in the Firebase console); F4 hardens them and adds the data collections.
 
 **Before any data leaves the device (F1a, done 2026-11-13)**: PBKDF2 iterations 210,000 → 600,000 with the parameters stored (changing them later would mean re-encrypting the cloud copy); passphrase of at least 12 characters with a strength hint; auto-lock after 5 minutes in the background or 10 idle; a Content Security Policy, injected into builds as a meta tag (the dev server has none: its hot reload uses inline scripts), allowing only the app's own files — F1b adds the Firebase origins.
 

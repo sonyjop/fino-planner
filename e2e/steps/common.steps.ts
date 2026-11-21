@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
-import { Given, Step, Then, When, isoDate, quoted } from '../support/app';
+import { App, Given, Step, Then, When, isoDate, quoted } from '../support/app';
+import { FAKE_CLOUD_KEY } from '../../src/services/identity/fakeKeys';
 
 const TAB_HEADINGS: Record<string, string> = {
   Cashflow: 'Cashflow',
@@ -22,6 +23,51 @@ Given(/^a passphrase "([^"]*)" has been set on this device$/, async ({ app, page
   await app.open();
   await app.setUpPassphrase(passphrase);
   await page.reload();
+});
+
+Given(/^this device holds a passphrase from before accounts were linked$/, async ({ app }) => {
+  await app.seedUnlinkedProfile();
+});
+
+// A second device is a second, separate browser profile; the stand-in's "cloud" is copied across
+// so this one sees what the account holds, as it would after signing in to the same account.
+Given(
+  /^my account was set up on another device with the passphrase "([^"]*)"$/,
+  async ({ browser, page, baseURL }, passphrase: string) => {
+    const other = await browser.newContext({ baseURL });
+    const otherPage = await other.newPage();
+    const otherApp = new App(otherPage);
+    await otherApp.open();
+    await otherApp.setUpPassphrase(passphrase);
+    const cloud = await otherPage.evaluate((key) => localStorage.getItem(key), FAKE_CLOUD_KEY);
+    await other.close();
+    await page.addInitScript(
+      ([key, value]) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, value);
+      },
+      [FAKE_CLOUD_KEY, cloud ?? '{}'] as const,
+    );
+  },
+);
+
+When(/^I continue with Google$/, async ({ app }) => {
+  await app.signIn();
+});
+
+When(/^I cancel the Google sign-in$/, async ({ app }) => {
+  await app.cancelNextSignIn();
+  await app.signIn();
+});
+
+Step(/^the internet is (down|back)$/, async ({ app }, state: string) => {
+  await app.setInternet(state === 'back');
+});
+
+Then(/^my account holds only the key settings$/, async ({ app }) => {
+  const profiles = await app.cloudProfiles();
+  expect(profiles).toHaveLength(1);
+  expect(Object.keys(profiles[0]).sort()).toEqual(['iterations', 'kdf', 'salt', 'verificationHash']);
+  expect(JSON.stringify(profiles[0])).not.toContain(app.passphrase);
 });
 
 Step(/^I open the app$/, async ({ app }) => {
@@ -78,12 +124,16 @@ Then(/^there is no passphrase hint$/, async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
-Then(/^the page carries a content security policy that allows only its own files$/, async ({ page }) => {
+Then(/^the page carries a content security policy that allows only its own files and Google sign-in$/, async ({ page }) => {
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "object-src 'none'"]) {
     expect(policy).toContain(directive);
   }
   expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
+  // Besides the app's own files, only what Google sign-in through Firebase needs.
+  for (const origin of policy!.match(/https:\/\/[^\s;]+/g) ?? []) {
+    expect(origin).toMatch(/^https:\/\/(apis\.google\.com|\*\.googleapis\.com|[\w-]+\.firebaseapp\.com)$/);
+  }
 });
 
 When(/^I reload the page and unlock the app$/, async ({ app, page }) => {

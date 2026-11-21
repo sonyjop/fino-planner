@@ -25,6 +25,8 @@ export interface MonthCacheMetaRecord {
 
 export interface AuthConfigRecord extends KeyProfile {
   id: 'default';
+  /** The Google (or other) account this device is linked to; a record without one is from before F1b. */
+  uid: string;
 }
 
 class FinoPlannerDB extends Dexie {

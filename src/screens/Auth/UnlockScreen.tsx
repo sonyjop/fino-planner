@@ -1,29 +1,71 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { APP_NAME } from '../../config/app';
 import { MIN_PASSPHRASE_LENGTH, passphraseHint, passphraseLength } from '../../domain/passphrase';
-import { AuthService } from '../../services/AuthService';
+import type { KeyProfile } from '../../models/KeyProfile';
+import { AuthService, type EntryStep } from '../../services/AuthService';
+import { IdentityError, SIGN_IN_PROVIDERS, type SignedInUser } from '../../services/identity';
 import styles from './UnlockScreen.module.css';
 
-type Mode = 'loading' | 'setup' | 'unlock' | 'outdated';
+type Mode = 'loading' | 'signin' | 'setup' | 'join' | 'unlock' | 'outdated';
 
-const MODE_FOR_PROFILE = { none: 'setup', current: 'unlock', outdated: 'outdated' } as const;
+/** Why sign-in or the account lookup failed; nothing when the person simply closed the window. */
+function signInMessage(error: unknown): string | null {
+  if (error instanceof IdentityError) {
+    if (error.code === 'cancelled') return null;
+    if (error.code === 'offline') return 'Sign-in needs an internet connection.';
+  }
+  return 'Couldn’t sign in — please try again.';
+}
 
 export default function UnlockScreen() {
   const [mode, setMode] = useState<Mode>('loading');
+  const [user, setUser] = useState<SignedInUser | null>(null);
+  const [cloudProfile, setCloudProfile] = useState<KeyProfile | null>(null);
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  function apply(entry: EntryStep) {
+    setPassphrase('');
+    setConfirmPassphrase('');
+    setMode(entry.step);
+    setUser('user' in entry ? entry.user : null);
+    setCloudProfile(entry.step === 'join' ? entry.profile : null);
+  }
+
   useEffect(() => {
-    AuthService.profileState().then((state) => setMode(MODE_FOR_PROFILE[state]));
+    AuthService.resolveEntry()
+      .then(apply)
+      .catch((e) => {
+        setError(signInMessage(e));
+        setMode('signin');
+      });
   }, []);
+
+  async function handleSignIn(providerId: string) {
+    setError(null);
+    setSubmitting(true);
+    try {
+      apply(await AuthService.signIn(providerId));
+    } catch (e) {
+      setError(signInMessage(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUseAnotherAccount() {
+    setError(null);
+    await AuthService.signOut();
+    apply({ step: 'signin' });
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
 
-    if (mode === 'setup') {
+    if (mode === 'setup' && user) {
       if (passphraseLength(passphrase) < MIN_PASSPHRASE_LENGTH) {
         setError(`Use at least ${MIN_PASSPHRASE_LENGTH} characters.`);
         return;
@@ -33,13 +75,25 @@ export default function UnlockScreen() {
         return;
       }
       setSubmitting(true);
-      await AuthService.setUpPassphrase(passphrase);
-      setSubmitting(false);
+      try {
+        const result = await AuthService.setUpPassphrase(passphrase, user.uid);
+        if (result.outcome === 'exists') {
+          apply({ step: 'join', user, profile: result.profile });
+          setError('This account already has a passphrase. Enter it to continue.');
+        }
+      } catch {
+        setError('Couldn’t save — try again.');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
     setSubmitting(true);
-    const ok = await AuthService.unlock(passphrase);
+    const ok =
+      mode === 'join' && user && cloudProfile
+        ? await AuthService.joinWithPassphrase(passphrase, cloudProfile, user.uid)
+        : await AuthService.unlock(passphrase);
     setSubmitting(false);
     if (!ok) {
       setError('Incorrect passphrase.');
@@ -62,15 +116,49 @@ export default function UnlockScreen() {
     );
   }
 
+  if (mode === 'signin') {
+    return (
+      <div className={styles.screen}>
+        <div className={styles.card}>
+          <h1 className={styles.title}>{APP_NAME}</h1>
+          <p className={styles.subtitle}>Sign in to set up {APP_NAME} on this device.</p>
+          {SIGN_IN_PROVIDERS.map((provider) => (
+            <button
+              key={provider.id}
+              className={styles.button}
+              type="button"
+              disabled={submitting}
+              onClick={() => handleSignIn(provider.id)}
+            >
+              {provider.label}
+            </button>
+          ))}
+          {error && <p className={styles.error}>{error}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  const subtitle = {
+    setup: 'Set a passphrase to secure your data on this device.',
+    join: 'Enter the passphrase you set on your other device.',
+    unlock: 'Enter your passphrase to continue.',
+  }[mode];
+
   return (
     <div className={styles.screen}>
       <form className={styles.card} onSubmit={handleSubmit}>
         <h1 className={styles.title}>{APP_NAME}</h1>
-        <p className={styles.subtitle}>
-          {mode === 'setup'
-            ? 'Set a passphrase to secure your data on this device.'
-            : 'Enter your passphrase to continue.'}
-        </p>
+        <p className={styles.subtitle}>{subtitle}</p>
+
+        {user && (
+          <p className={styles.account}>
+            <span>Signed in as {user.email ?? user.providerName}</span> ·{' '}
+            <button type="button" className={styles.linkButton} onClick={handleUseAnotherAccount}>
+              Use a different account
+            </button>
+          </p>
+        )}
 
         {/* Password managers save a password together with an account name; this fixed, visually
             hidden one keeps the saved entry easy to find. */}

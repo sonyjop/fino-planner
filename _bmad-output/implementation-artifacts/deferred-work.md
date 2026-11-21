@@ -19,3 +19,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-build-f1b-google-sign-in.md`
   summary: Build F1d — more sign-in options (Microsoft and/or email link) with a settings screen to link several sign-in methods to one account, and the matching content-security-policy entries.
   evidence: Raised 2026-11-21 while reviewing F1b. F1b stays Google-only but provider-neutral; different providers give different Firebase uids unless linked (same verified email auto-links if the console's "link accounts that use the same email" setting is on, to be confirmed). Planned after F1c; the user hasn't chosen which providers.
+- source_spec: `_bmad-output/implementation-artifacts/spec-build-f1b-google-sign-in.md`
+  summary: The content security policy may block part of Google's real sign-in popup (extra origins loaded by apis.google.com or extra frames); unverified, medium if true.
+  evidence: Playwright runs against a stand-in, so only a real sign-in on `npm run build && npm run preview` (policy applied) shows any violation in the browser console. Settle it with that check on a Mac and an iPhone; add the origins it names to `vite.config.ts`.

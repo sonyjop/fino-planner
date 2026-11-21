@@ -40,14 +40,15 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // --mode e2e keeps the base path at '/'.
+      // --mode e2e keeps the base path at '/' and uses the sign-in stand-in.
       command: `npx vite build --mode e2e --outDir e2e/dist --emptyOutDir && npx vite preview --mode e2e --outDir e2e/dist --port ${PORT} --strictPort`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
-      command: `npx vite --port ${DEV_PORT} --strictPort`,
+      // --mode e2e swaps Google sign-in for the test stand-in (src/services/identity).
+      command: `npx vite --mode e2e --port ${DEV_PORT} --strictPort`,
       url: `http://localhost:${DEV_PORT}`,
       reuseExistingServer: false,
       timeout: 120_000,

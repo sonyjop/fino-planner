@@ -9,6 +9,11 @@ every change, major or minor.
 
 - **Fresh device per scenario.** Every scenario starts with empty storage. Background
   steps set "today" and unlock the app through the UI.
+- **Sign-in is a stand-in.** The e2e build (`--mode e2e`) replaces Google with a fixed test
+  account whose cloud lives in browser storage; `Given the internet is down` cuts it off.
+  `Given my account was set up on another device with the passphrase "…"` sets one up in a
+  separate browser profile and carries its cloud across. Steps that set up or unlock a fresh
+  device tap "Continue with Google" themselves.
 - **Today is fixed.** `Given today is 2 November 2026` pins the browser clock, so month,
   financial-year and "next due" figures are deterministic. A scenario may set a different
   date; the app then reloads and is unlocked again.
@@ -46,7 +51,7 @@ every change, major or minor.
 
 | Feature file | Screens and sheets |
 |---|---|
-| `auth.feature` | Unlock / set-up screen |
+| `auth.feature` | Sign-in, set-up and unlock screen |
 | `app-navigation.feature` | Tab bar, bottom sheets |
 | `cashflow-dashboard.feature` | Cashflow tab |
 | `transactions.feature` | Transaction sheet |
