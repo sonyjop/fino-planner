@@ -64,6 +64,16 @@ Then(/^the passphrase hint reads "([^"]*)"$/, async ({ page }, text: string) => 
   await expect(page.getByRole('status')).toHaveText(text);
 });
 
+Then(/^the "([^"]*)" field is marked as a "([^"]*)"$/, async ({ page }, name: string, marking: string) => {
+  await expect(page.getByPlaceholder(name, { exact: true })).toHaveAttribute('autocomplete', marking);
+});
+
+Then(/^the password manager is offered the account name "([^"]*)"$/, async ({ page }, account: string) => {
+  const username = page.locator('input[autocomplete="username"]');
+  await expect(username).toHaveCount(1);
+  await expect(username).toHaveValue(account);
+});
+
 Then(/^there is no passphrase hint$/, async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
 });

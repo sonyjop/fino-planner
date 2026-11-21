@@ -72,10 +72,23 @@ export default function UnlockScreen() {
             : 'Enter your passphrase to continue.'}
         </p>
 
+        {/* Password managers save a password together with an account name; this fixed, visually
+            hidden one keeps the saved entry easy to find. */}
+        <input
+          className={styles.accountName}
+          type="text"
+          autoComplete="username"
+          value={APP_NAME}
+          readOnly
+          tabIndex={-1}
+          aria-hidden="true"
+        />
+
         <input
           className={styles.input}
           type="password"
           placeholder="Passphrase"
+          autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
           autoFocus
           value={passphrase}
           onChange={(e) => setPassphrase(e.target.value)}
@@ -92,6 +105,7 @@ export default function UnlockScreen() {
             className={styles.input}
             type="password"
             placeholder="Confirm passphrase"
+            autoComplete="new-password"
             value={confirmPassphrase}
             onChange={(e) => setConfirmPassphrase(e.target.value)}
           />
@@ -104,9 +118,14 @@ export default function UnlockScreen() {
         </button>
 
         {mode === 'setup' && (
-          <p className={styles.hint}>
-            There is no recovery for this passphrase — losing it means losing locally stored data.
-          </p>
+          <>
+            <p className={styles.hint}>
+              There is no recovery for this passphrase — losing it means losing locally stored data.
+            </p>
+            <p className={styles.hint}>
+              Save this passphrase in your password manager — it's the only way back in if you forget it.
+            </p>
+          </>
         )}
       </form>
     </div>
