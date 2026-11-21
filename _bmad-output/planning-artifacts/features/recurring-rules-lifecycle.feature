@@ -395,11 +395,22 @@ Feature: Recurring rule lifecycle
     And I have changed the amount of "Rent" to 25000 effective 1 December 2026
     When I tap the "Rent" rule row
     And I tap "Delete rule"
+    And I tap "Delete permanently"
     Then the sheet is closed
     And I see "No rules match here yet."
     When I open the "Cashflow" tab
     And I go to December 2026
     Then "Rent" is not listed under Upcoming
+
+  Scenario: Deleting a rule asks before it deletes
+    Given these recurring rules exist:
+      | Name | Type    | Amount | Sub-category         | Repeats | Day | Start date |
+      | Rent | Expense | 24000  | Housing › House Rent | Monthly | 5   | 2026-09-01 |
+    When I tap the "Rent" rule row
+    And I tap "Delete rule"
+    Then I see a "Delete permanently" button
+    When I tap "Close"
+    Then the "Rent" rule row shows status "Active"
 
   Scenario: A rule with recorded months can't be deleted
     Given these recurring rules exist:

@@ -220,6 +220,7 @@ Feature: Rule occurrences in Cashflow
     Given I have completed the November 2026 occurrence of "Rent"
     When I tap the "Rent" row
     And I tap "Delete"
+    And I tap "Delete permanently"
     Then "Rent" is listed under Upcoming
     And "Rent" is not listed under Completed
 
@@ -254,6 +255,7 @@ Feature: Rule occurrences in Cashflow
     When I go to December 2026
     And I tap the completed "Rent" row
     And I tap "Delete"
+    And I tap "Delete permanently"
     Then Upcoming lists "Rent" once
     When I tap "Previous month"
     Then "Rent" is listed under Upcoming

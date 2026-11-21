@@ -288,8 +288,19 @@ Feature: Transactions
       | Broadband | Expense | 999    | Essentials › Mobile & Internet | 2026-11-20 | Planned |
     When I tap the "Broadband" row
     And I tap "Delete"
+    And I tap "Delete permanently"
     Then the sheet is closed
     And "Broadband" is not listed under Upcoming
+
+  Scenario: Deleting asks before it deletes
+    Given these transactions exist:
+      | Title     | Type    | Amount | Sub-category                   | Date       | Status  |
+      | Broadband | Expense | 999    | Essentials › Mobile & Internet | 2026-11-20 | Planned |
+    When I tap the "Broadband" row
+    And I tap "Delete"
+    Then I see a "Delete permanently" button
+    When I tap "Close"
+    Then "Broadband" is listed under Upcoming
 
   # --- Link to a recurring rule ---
 
