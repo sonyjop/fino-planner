@@ -11,5 +11,5 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["vite.config.ts", "src/config/app.ts"]
+  "include": ["vite.config.ts", "src/config/app.ts", "src/config/basePath.ts"]
 }

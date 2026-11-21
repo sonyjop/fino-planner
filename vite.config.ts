@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { APP_NAME, APP_SLUG } from './src/config/app';
+import { APP_NAME } from './src/config/app';
+import { basePath } from './src/config/basePath';
 
 // Fills %APP_NAME% placeholders in index.html so the tab title comes from the
 // same constant as the in-app labels.
@@ -40,9 +41,7 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
-// GitHub Pages serves project sites from /<repo-name>/, so the production
-// build needs that base path; local dev stays at '/'.
-export default defineConfig(({ mode }) => ({
-  base: mode === 'production' ? `/${APP_SLUG}/` : '/',
+export default defineConfig((env) => ({
+  base: basePath(env),
   plugins: [react(), appNameHtml(), contentSecurityPolicy()],
 }));
