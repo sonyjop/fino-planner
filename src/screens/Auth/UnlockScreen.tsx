@@ -13,6 +13,7 @@ function signInMessage(error: unknown): string | null {
   if (error instanceof IdentityError) {
     if (error.code === 'cancelled') return null;
     if (error.code === 'offline') return 'Sign-in needs an internet connection.';
+    if (error.code === 'denied') return 'Signed in, but the cloud storage refused access. The rules may not be published yet.';
   }
   return 'Couldn’t sign in — please try again.';
 }

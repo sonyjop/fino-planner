@@ -241,6 +241,15 @@ Feature: Signing in and the local passphrase lock
     Then I see "Sign-in needs an internet connection."
     And I see a "Continue with Google" button
 
+  Scenario: Signing in says so when the account's storage refuses access
+    Given no passphrase has been set on this device
+    When I open the app
+    And the account's cloud storage refuses access
+    And I continue with Google
+    Then I see "Signed in, but the cloud storage refused access. The rules may not be published yet."
+    And I see a "Continue with Google" button
+    And I do not see a "Passphrase" field
+
   Scenario: Only the key settings are saved to the account
     Given no passphrase has been set on this device
     When I open the app

@@ -54,6 +54,10 @@ When(/^I continue with Google$/, async ({ app }) => {
   await app.signIn();
 });
 
+When(/^the account's cloud storage refuses access$/, async ({ app }) => {
+  await app.denyStorageAccess();
+});
+
 When(/^I cancel the Google sign-in$/, async ({ app }) => {
   await app.cancelNextSignIn();
   await app.signIn();

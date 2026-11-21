@@ -3,5 +3,6 @@
 export const FAKE_USER_KEY = 'finoPlanner.fake.user';
 export const FAKE_CLOUD_KEY = 'finoPlanner.fake.cloud';
 export const FAKE_OFFLINE_KEY = 'finoPlanner.fake.offline';
+export const FAKE_DENIED_KEY = 'finoPlanner.fake.denied';
 export const FAKE_CANCEL_KEY = 'finoPlanner.fake.cancel';
 export const FAKE_EMAIL = 'e2e-user@example.test';

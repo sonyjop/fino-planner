@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
 import { APP_SLUG } from '../../src/config/app';
-import { FAKE_CANCEL_KEY, FAKE_CLOUD_KEY, FAKE_OFFLINE_KEY } from '../../src/services/identity/fakeKeys';
+import { FAKE_CANCEL_KEY, FAKE_CLOUD_KEY, FAKE_DENIED_KEY, FAKE_OFFLINE_KEY } from '../../src/services/identity/fakeKeys';
 
 export const DEFAULT_PASSPHRASE = 'correct horse';
 
@@ -93,6 +93,11 @@ export class App {
       ([key, down]) => (down ? localStorage.setItem(key, '1') : localStorage.removeItem(key)),
       [FAKE_OFFLINE_KEY, up ? '' : 'down'],
     );
+  }
+
+  /** The account's cloud storage turns every lookup away, as when its rules aren't published. */
+  async denyStorageAccess(): Promise<void> {
+    await this.page.evaluate((key) => localStorage.setItem(key, '1'), FAKE_DENIED_KEY);
   }
 
   /** The next sign-in is closed by the person before it finishes. */

@@ -94,5 +94,5 @@ The three independent reviewer layers were not run (they need subagents; none we
 
 - `vite.config.ts` built `https://undefined` into the policy when the auth domain was missing — low, real; patched: the config throws with the variable's name.
 - Google's popup may load more origins than the policy allows (the sign-in script loads others from apis.google.com, and might add frames) — maybe-false, medium if true; nothing here can sign in to Google. Settled by the manual check on `npm run build && npm run preview`; deferred.
-- With the rules unpublished, sign-in ends in "Couldn’t sign in — please try again." — low, rejected: a one-time set-up step, and a clearer message would add error cases for no one after set-up.
+- With the rules unpublished, sign-in ended in "Couldn’t sign in — please try again." — rejected as low at first, then hit on the first real sign-in (2026-11-21, 403 permission-denied on the profile lookup); patched: a denied lookup now says "Signed in, but the cloud storage refused access. The rules may not be published yet.", with a scenario.
 - A device already signed in to Firebase but with no local profile and no connection shows sign-in with the offline message — low, rejected: it is the intended offline behaviour for a new device.

@@ -1,5 +1,12 @@
 import type { KeyProfile } from '../../models/KeyProfile';
-import { FAKE_CANCEL_KEY, FAKE_CLOUD_KEY, FAKE_EMAIL, FAKE_OFFLINE_KEY, FAKE_USER_KEY } from './fakeKeys';
+import {
+  FAKE_CANCEL_KEY,
+  FAKE_CLOUD_KEY,
+  FAKE_DENIED_KEY,
+  FAKE_EMAIL,
+  FAKE_OFFLINE_KEY,
+  FAKE_USER_KEY,
+} from './fakeKeys';
 import { IdentityError, type IdentityService, type SignedInUser } from './IdentityService';
 
 // Stands in for Google and Firebase in the e2e build, which can't sign in to a real account.
@@ -36,6 +43,7 @@ export const fakeIdentity: IdentityService = {
 
   async fetchProfile(uid) {
     if (offline()) throw new IdentityError('offline');
+    if (localStorage.getItem(FAKE_DENIED_KEY) === '1') throw new IdentityError('denied');
     return readCloud()[uid] ?? null;
   },
 
