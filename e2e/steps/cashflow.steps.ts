@@ -54,9 +54,9 @@ Then(/^the "(Income|Expenses)" card shows "([^"]*)" with "([^"]*)"$/, async ({ a
   await expect.poll(() => app.card(title)).toEqual([title, actual, planned]);
 });
 
-Then(/^the projected balance is "([^"]*)"$/, async ({ app, page }, amount: string) => {
+Then(/^the net this month is "([^"]*)"$/, async ({ app, page }, amount: string) => {
   await app.settled();
-  const card = page.getByText('Projected Balance', { exact: true }).locator('xpath=..');
+  const card = page.getByText('Net this month', { exact: true }).locator('xpath=..');
   await expect.poll(async () => (await card.innerText()).split('\n')[1]?.trim()).toBe(amount);
 });
 
@@ -87,9 +87,9 @@ Then(/^the add button covers neither list$/, async ({ app, page }) => {
   }
 });
 
-Then(/^scrolling it does not move the month selector or the projected balance$/, async ({ app, page }) => {
+Then(/^scrolling it does not move the month selector or the net this month$/, async ({ app, page }) => {
   const month = app.monthLabel();
-  const balance = page.getByText('Projected Balance', { exact: true });
+  const balance = page.getByText('Net this month', { exact: true });
   const before = [await month.boundingBox(), await balance.boundingBox()];
   const list = app.section('Upcoming').locator('div').filter({ has: page.getByRole('button') }).first();
   await list.evaluate((el) => el.scrollBy(0, 200));

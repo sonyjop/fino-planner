@@ -7,7 +7,7 @@ import { computeVirtualPlannedTransactions, mergeStoredWithVirtual } from './Rul
 
 export interface MonthSummary {
   /** Income − expense, counting each transaction's actual amount once completed, else its planned amount. */
-  projectedBalance: number;
+  netThisMonth: number;
   income: { committed: number; planned: number };
   expenses: { committed: number; planned: number };
 }
@@ -41,7 +41,7 @@ function effectiveTotal(transactions: Transaction[], type: TransactionType): num
 /** Pure — shared by the async repository path below and by stores that already hold the month in memory. */
 export function summarizeTransactions(transactions: Transaction[]): MonthSummary {
   return {
-    projectedBalance: effectiveTotal(transactions, 'income') - effectiveTotal(transactions, 'expense'),
+    netThisMonth: effectiveTotal(transactions, 'income') - effectiveTotal(transactions, 'expense'),
     income: totalsFor(transactions, 'income'),
     expenses: totalsFor(transactions, 'expense'),
   };

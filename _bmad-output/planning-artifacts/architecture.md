@@ -229,7 +229,7 @@ src/
                            # BottomSheet, FormField, ToggleGroup, ChipInput, Button,
                            # ScrollableList (shared scroll container)
   screens/
-    Cashflow/              # MonthSelector, ProjectedBalanceCard, SummaryCard,
+    Cashflow/              # MonthSelector, NetThisMonthCard, SummaryCard,
                             # TransactionSection (scrollable), TransactionRow
     Rules/                 # RuleSearchBar, RuleStatusFilterChips, RuleRow (scrollable list)
     MasterData/            # TotalCategoriesCard, CategoryGrid, CategoryCard, PaymentModeList,
@@ -271,7 +271,7 @@ graph TD
   ActiveScreen --> AnnualSummaryScreen
 
   CashflowScreen --> MonthSelector
-  CashflowScreen --> ProjectedBalanceCard
+  CashflowScreen --> NetThisMonthCard
   CashflowScreen --> SummaryCardRow
   CashflowScreen --> UpcomingSection
   CashflowScreen --> CompletedSection

@@ -3,7 +3,7 @@ Feature: Cashflow dashboard
   I want one screen that shows what's coming, what's done and where I'll end up
   So that I can see at a glance whether the month works out
 
-  The home screen. It shows one month: a projected balance, income and expense
+  The home screen. It shows one month: a net-this-month figure, income and expense
   cards, and the month's transactions split into Upcoming (still planned) and
   Completed. Rule occurrences appear here too, and a rule month that was skipped is
   listed under Completed (recurring-rules-materialization.feature).
@@ -60,14 +60,14 @@ Feature: Cashflow dashboard
     When I complete "Rent" for 25000
     Then the "Expenses" card shows "₹25,000" with "Planned ₹24,000"
 
-  Scenario: The projected balance is where the month ends up
+  Scenario: Net this month is where the month ends up
     Given these transactions exist:
       | Title     | Type    | Amount | Sub-category                       | Date       | Status    |
       | Salary    | Income  | 50000  | Income › Salary                    | 2026-11-01 | Completed |
       | Freelance | Income  | 10000  | Income › Freelance/Business Income | 2026-11-20 | Planned   |
       | Grocery   | Expense | 6000   | Essentials › Grocery               | 2026-11-03 | Completed |
       | Rent      | Expense | 24000  | Housing › House Rent               | 2026-11-05 | Planned   |
-    Then the projected balance is "₹30,000"
+    Then the net this month is "₹30,000"
     And I see "after all planned transactions"
     # Completed rows count what was actually paid; planned rows count what is planned:
     # (50,000 + 10,000) − (6,000 + 24,000).
@@ -76,11 +76,11 @@ Feature: Cashflow dashboard
     Given these transactions exist:
       | Title | Type    | Amount | Sub-category         | Date       | Status  |
       | Rent  | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
-    Then the projected balance is "-₹24,000"
+    Then the net this month is "-₹24,000"
 
   Scenario: An empty month shows zeros and friendly empty sections
     Given I am viewing February 2027
-    Then the projected balance is "₹0"
+    Then the net this month is "₹0"
     And the "Income" card shows "₹0" with "Planned ₹0"
     And the "Expenses" card shows "₹0" with "Planned ₹0"
     And I see "Nothing planned yet this month."
@@ -139,7 +139,7 @@ Feature: Cashflow dashboard
     And the "Rent" row shows "Skipped"
     And the "Rent" row shows "− ₹0"
     And the "Expenses" card shows "₹0" with "Planned ₹24,000"
-    And the projected balance is "₹0"
+    And the net this month is "₹0"
 
   Scenario: Tapping a row opens it for editing
     Given these transactions exist:
@@ -161,7 +161,7 @@ Feature: Cashflow dashboard
   Scenario: Upcoming and Completed scroll on their own
     Given 12 planned transactions exist in November 2026
     Then the Upcoming list scrolls on its own
-    And scrolling it does not move the month selector or the projected balance
+    And scrolling it does not move the month selector or the net this month
     And the Cashflow screen itself does not scroll
 
   Scenario: Both lists fit the screen, clear of the add button

@@ -7,7 +7,7 @@ import { useTransactionStore } from '../../stores/transactionStore';
 import { useUiStore } from '../../stores/uiStore';
 import styles from './CashflowScreen.module.css';
 import MonthSelector from './MonthSelector';
-import ProjectedBalanceCard from './ProjectedBalanceCard';
+import NetThisMonthCard from './NetThisMonthCard';
 import TransactionRow from './TransactionRow';
 
 export default function CashflowScreen() {
@@ -41,7 +41,7 @@ export default function CashflowScreen() {
       <p className={styles.subtitle}>Plan ahead, stay in control</p>
 
       <MonthSelector />
-      <ProjectedBalanceCard amount={summary.projectedBalance} />
+      <NetThisMonthCard amount={summary.netThisMonth} />
 
       <div className={styles.summaryRow}>
         <SummaryCard
