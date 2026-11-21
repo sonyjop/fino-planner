@@ -18,6 +18,8 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
   outputDir: 'e2e/test-results',
+  // Room for a slow passphrase unlock (e2e/support/app.ts) plus the scenario itself.
+  timeout: 60_000,
   expect: { timeout: 5_000 },
   use: {
     // Playwright's bundled Chromium doesn't support macOS 13; drive the installed Chrome.

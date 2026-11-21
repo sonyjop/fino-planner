@@ -50,6 +50,11 @@ function escapeRegExp(text: string): string {
 
 export type Row = Record<string, string>;
 
+// Passphrase set-up and unlock run 600,000 PBKDF2 iterations, which takes much longer than the
+// usual 5 s wait when a full parallel run loads the browser.
+const KEY_DERIVATION_WAIT = 20_000;
+const UNLOCK_RETRY_WINDOW = 45_000;
+
 /**
  * Drives finoPlanner the way a person does: through tabs, sheets, labelled fields and
  * visible text. Data set-up goes through the same forms (features/README.md).
@@ -77,13 +82,13 @@ export class App {
     await this.page.getByPlaceholder('Passphrase', { exact: true }).fill(passphrase);
     await this.page.getByPlaceholder('Confirm passphrase', { exact: true }).fill(passphrase);
     await this.page.getByRole('button', { name: 'Create passphrase' }).click();
-    await this.expectScreen('Cashflow');
+    await this.expectScreen('Cashflow', KEY_DERIVATION_WAIT);
   }
 
   async unlockWith(passphrase = this.passphrase): Promise<void> {
     await this.page.getByPlaceholder('Passphrase', { exact: true }).fill(passphrase);
     await this.page.getByRole('button', { name: 'Unlock', exact: true }).click();
-    await this.expectScreen('Cashflow');
+    await this.expectScreen('Cashflow', KEY_DERIVATION_WAIT);
   }
 
   /**
@@ -100,7 +105,7 @@ export class App {
       await expect(create.or(unlock)).toBeVisible({ timeout: 2_000 });
       if (await create.isVisible()) await this.setUpPassphrase(this.passphrase);
       else await this.unlockWith();
-    }).toPass({ timeout: 25_000 });
+    }).toPass({ timeout: UNLOCK_RETRY_WINDOW });
   }
 
   async setToday(dateText: string): Promise<void> {
@@ -160,8 +165,8 @@ export class App {
     return this.page.getByRole('heading', { level: 1, name, exact: true });
   }
 
-  async expectScreen(name: string): Promise<void> {
-    await expect(this.heading(name)).toBeVisible();
+  async expectScreen(name: string, timeout?: number): Promise<void> {
+    await expect(this.heading(name)).toBeVisible({ timeout });
   }
 
   tab(name: string): Locator {
