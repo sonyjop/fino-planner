@@ -6,6 +6,11 @@ Feature: Local passphrase lock
   All data is encrypted at rest. The key lives only in memory for the session, so
   every reload locks the app again. There is no recovery. (architecture.md §8)
 
+  The passphrase fields use the web's standard markings, so whichever password manager
+  the browser uses (iCloud Keychain, Google Password Manager, 1Password, …) can save it
+  and fill it in, and it can be looked up there if forgotten. The app talks to no
+  password manager itself.
+
   The app locks itself, by reloading, after 5 minutes in the background or 10 minutes
   without a tap, key press or scroll; anything unsaved in an open sheet is lost.
 
@@ -19,6 +24,25 @@ Feature: Local passphrase lock
     And I see "Set a passphrase to secure your data on this device."
     And I see a "Passphrase" field and a "Confirm passphrase" field
     And I see "There is no recovery for this passphrase — losing it means losing locally stored data."
+
+  Scenario: Setting a passphrase tells me to save it in a password manager
+    Given no passphrase has been set on this device
+    When I open the app
+    Then I see "Save this passphrase in your password manager — it's the only way back in if you forget it."
+
+  Scenario: The set-up fields invite a password manager to save a new password
+    Given no passphrase has been set on this device
+    When I open the app
+    Then the "Passphrase" field is marked as a "new-password"
+    And the "Confirm passphrase" field is marked as a "new-password"
+    And the password manager is offered the account name "finoPlanner"
+
+  Scenario: The unlock field invites a password manager to fill the saved password
+    Given a passphrase "correct horse" has been set on this device
+    When I open the app
+    Then the "Passphrase" field is marked as a "current-password"
+    And the password manager is offered the account name "finoPlanner"
+    And I do not see "Save this passphrase in your password manager"
 
   Scenario: The submit button waits for a passphrase
     Given no passphrase has been set on this device
