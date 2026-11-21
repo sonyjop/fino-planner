@@ -59,8 +59,9 @@ function assertEditableItem(item: MetadataItem): void {
   if (item.isSystem) throw new MetadataValidationError(`"${item.label}" is built in and can't be changed`);
 }
 
-function itemNoun(group: MetadataGroup): string {
-  return group.key === 'category' ? 'sub-category' : 'instrument';
+/** The noun with its indefinite article, so messages read "A sub-category" and "An instrument". */
+function itemNounWithArticle(group: MetadataGroup): string {
+  return group.key === 'category' ? 'A sub-category' : 'An instrument';
 }
 
 function validateItemLabel(group: MetadataGroup, label: string, selfId?: string): string {
@@ -68,7 +69,7 @@ function validateItemLabel(group: MetadataGroup, label: string, selfId?: string)
     return validateLabel(label, group.items, selfId);
   } catch (error) {
     if (error instanceof MetadataValidationError && error.message === 'DUPLICATE') {
-      throw new MetadataValidationError(`A ${itemNoun(group)} with this name already exists in ${group.name}`);
+      throw new MetadataValidationError(`${itemNounWithArticle(group)} with this name already exists in ${group.name}`);
     }
     throw error;
   }

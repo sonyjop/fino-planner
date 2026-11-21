@@ -77,6 +77,14 @@ describe('MetadataService', () => {
       );
     });
 
+    it('rejects a duplicate instrument name in a payment mode, with "An"', async () => {
+      const credit = await mode('Credit Card');
+      await MetadataService.addItem(credit.id, { label: 'HDFC Regalia' });
+      await expect(MetadataService.addItem(credit.id, { label: 'hdfc regalia' })).rejects.toThrow(
+        'An instrument with this name already exists in Credit Card',
+      );
+    });
+
     it('allows the same name under a different parent', async () => {
       await MetadataService.addItem((await category('Essentials')).id, { label: 'Insurance' });
       await MetadataService.addItem((await category('Protection')).id, { label: 'Insurance' });
