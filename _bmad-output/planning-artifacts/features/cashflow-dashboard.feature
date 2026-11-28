@@ -104,6 +104,14 @@ Feature: Cashflow dashboard
     Then Completed lists "Pharmacy", "Grocery" in that order
     And I see "Nothing planned yet this month."
 
+  Scenario: A short window still leaves room to see the rows
+    Given I am using a short, wide window
+    And these transactions exist:
+      | Title   | Type    | Amount | Sub-category         | Date       | Status    |
+      | Grocery | Expense | 1000   | Essentials › Grocery | 2026-11-03 | Completed |
+      | Rent    | Expense | 2000   | Housing › House Rent | 2026-11-05 | Completed |
+    Then the Completed list has room for at least 1 row
+
   Scenario: A transaction row shows what, where, when and how much
     Given these instruments exist:
       | Payment mode | Nickname     | Last 4 |

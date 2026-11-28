@@ -1,7 +1,10 @@
 /* Cashflow fills the content area without scrolling: the header and cards keep their
    height, and the Upcoming and Completed lists share what's left, each scrolling on its own.
-   The bottom padding keeps both lists clear of the floating add button. */
+   The bottom padding keeps both lists clear of the floating add button. On a window too short
+   for that (a laptop browser), each list keeps room for a whole row and the screen
+   scrolls instead. */
 .screen {
+  overflow-y: auto;
   position: relative;
   height: 100%;
   display: flex;
@@ -40,7 +43,7 @@
 .sectionWithRows {
   composes: section;
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 7rem;
   display: flex;
   flex-direction: column;
 }
