@@ -333,3 +333,20 @@ Then(/^"([^"]*)" is selected for "([^"]*)"$/, async ({ app }, option: string, na
 Then(/^the "([^"]*)" choices are exactly (.+)$/, async ({ app }, name: string, list: string) => {
   await expect(app.toggleGroup(name, await app.scope()).getByRole('button')).toHaveText(quoted(list));
 });
+
+// --- Home screen ----------------------------------------------------------------
+
+Then(/^the page has a home-screen name "([^"]*)" and a full-screen display$/, async ({ page }, name) => {
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute('content', name);
+  await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes');
+  const manifest = await (await page.request.get(await page.locator('link[rel="manifest"]').evaluate((l) => (l as HTMLLinkElement).href))).json();
+  expect(manifest.name).toBe(name);
+  expect(manifest.display).toBe('standalone');
+});
+
+Then(/^the page has a home-screen icon that loads$/, async ({ page }) => {
+  const href = await page.locator('link[rel="apple-touch-icon"]').evaluate((l) => (l as HTMLLinkElement).href);
+  const response = await page.request.get(href);
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['content-type']).toContain('image/png');
+});
