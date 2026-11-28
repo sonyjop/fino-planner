@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Step, Then, quoted } from '../support/app';
+import { Given, Step, Then, quoted } from '../support/app';
 
 type Section = 'Upcoming' | 'Completed';
 
@@ -95,4 +95,19 @@ Then(/^scrolling it does not move the month selector or the net this month$/, as
   await list.evaluate((el) => el.scrollBy(0, 200));
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   expect([await month.boundingBox(), await balance.boundingBox()]).toEqual(before);
+});
+
+Given(/^I am using a short, wide window$/, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+});
+
+Then(/^the Completed list has room for at least (\d+) rows?$/, async ({ app }, count: string) => {
+  await app.ensureTab('Cashflow');
+  await app.settled();
+  const rows = app.section('Completed').getByRole('button');
+  await expect(rows).not.toHaveCount(0);
+  // Rows squeezed out of a zero-height list still exist, so check the space they have.
+  const row = await rows.first().boundingBox();
+  const list = await app.section('Completed').locator('xpath=./div').boundingBox();
+  expect(list!.height).toBeGreaterThanOrEqual(row!.height * Number(count));
 });
