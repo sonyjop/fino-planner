@@ -1,7 +1,7 @@
 /* Cashflow fills the content area: the month selector and cards take about a fifth of the
-   height, kept at the top, and Upcoming and Completed share the rest equally, each scrolling
-   on its own. The bottom padding keeps both lists clear of the floating add button. On a window
-   too short for that (a laptop browser), each list keeps room for a whole row and the screen
+   height, kept at the top, and the open list (Upcoming or Completed) takes the rest, scrolling
+   on its own. The bottom padding keeps the list clear of the floating add button. On a window
+   too short for that (a laptop browser), the list keeps room for a whole row and the screen
    scrolls instead. */
 .screen {
   overflow-y: auto;
@@ -17,7 +17,7 @@
   flex-shrink: 0;
 }
 
-.screen > section {
+.screen > [role='tabpanel'] {
   flex-shrink: 1;
 }
 

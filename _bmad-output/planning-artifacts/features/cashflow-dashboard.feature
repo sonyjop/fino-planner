@@ -4,14 +4,15 @@ Feature: Cashflow dashboard
   So that I can see at a glance whether the month works out
 
   The home screen. It shows one month: income, expense and net-this-month cards side
-  by side under the month selector, and the month's transactions split into Upcoming
-  (still planned) and Completed. Rule occurrences appear here too, and a rule month
-  that was skipped is listed under Completed (recurring-rules-materialization.feature).
+  by side under the month selector, and the month's transactions split into two tabs,
+  Upcoming (still planned) and Completed. Rule occurrences appear here too, and a rule
+  month that was skipped is listed under Completed (recurring-rules-materialization.feature).
 
   The screen has no title or tagline, so nothing sits above the month selector. The
-  month selector and the three cards take about a fifth of the height and Upcoming and
-  Completed share the rest equally. Each list has its own search box, which narrows
-  that list only; the cards always add up the whole month.
+  month selector and the three cards take about a fifth of the height and the open tab's
+  list takes the rest. Each tab shows how many rows it holds, and has its own search box and
+  its own date order (Upcoming starts with the soonest, Completed with the latest); both
+  narrow or reorder that tab only. The cards and the counts always cover the whole month.
 
   Background:
     Given today is 2 November 2026
@@ -88,16 +89,52 @@ Feature: Cashflow dashboard
     And the "Income" card shows "₹0" with "Planned ₹0"
     And the "Expenses" card shows "₹0" with "Planned ₹0"
     And I see "Nothing planned yet this month."
-    And I see "Nothing completed yet this month."
+    When I open the Completed tab
+    Then I see "Nothing completed yet this month."
 
   Scenario: The three cards sit side by side under the month selector
     Then the "Income" card, the "Expenses" card and the net this month are on one row
     And nothing sits above the month selector but the top of the screen
 
-  Scenario: The cards take a fifth of the height and the two lists share the rest
+  Scenario: The cards take a fifth of the height and the open list takes the rest
     Given 3 planned transactions exist in November 2026
     Then the month selector and cards take about a fifth of the screen
-    And Upcoming and Completed are the same height
+    And the open list takes most of the rest of the screen
+
+  # --- Tabs ---
+
+  Scenario: Upcoming is open first, and each tab counts its rows
+    Given these transactions exist:
+      | Title    | Type    | Amount | Sub-category         | Date       | Status    |
+      | Rent     | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
+      | Internet | Expense | 800    | Housing › House Rent | 2026-11-08 | Planned   |
+      | Grocery  | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
+    Then the Upcoming tab is open
+    And the "Upcoming" tab counts 2
+    And the "Completed" tab counts 1
+    And Upcoming lists "Rent", "Internet" in that order
+    And "Grocery" is not shown
+
+  Scenario: Switching to Completed shows only completed rows
+    Given these transactions exist:
+      | Title   | Type    | Amount | Sub-category         | Date       | Status    |
+      | Rent    | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
+      | Grocery | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
+    When I open the Completed tab
+    Then Completed lists "Grocery"
+    And "Rent" is not shown
+
+  Scenario: The open tab stays when I change month
+    Given I am viewing November 2026
+    When I open the Completed tab
+    And I tap "Next month"
+    Then the Completed tab is open
+
+  Scenario: The open tab stays when I come back to Cashflow
+    When I open the Completed tab
+    And I open the "Rules" tab
+    And I open the "Cashflow" tab
+    Then the Completed tab is open
 
   # --- Upcoming and Completed ---
 
@@ -107,7 +144,8 @@ Feature: Cashflow dashboard
       | Broadband | Expense | 999    | Essentials › Mobile & Internet | 2026-11-20 | Planned |
       | Rent      | Expense | 24000  | Housing › House Rent           | 2026-11-05 | Planned |
     Then Upcoming lists "Rent", "Broadband" in that order
-    And I see "Nothing completed yet this month."
+    When I open the Completed tab
+    Then I see "Nothing completed yet this month."
 
   Scenario: Completed transactions are listed under Completed, latest first
     Given these transactions exist:
@@ -115,7 +153,8 @@ Feature: Cashflow dashboard
       | Grocery  | Expense | 6000   | Essentials › Grocery            | 2026-11-03 | Completed |
       | Pharmacy | Expense | 300    | Essentials › Medical & Pharmacy | 2026-11-12 | Completed |
     Then Completed lists "Pharmacy", "Grocery" in that order
-    And I see "Nothing planned yet this month."
+    When I open the Upcoming tab
+    Then I see "Nothing planned yet this month."
 
   Scenario: A short window still leaves room to see the rows
     Given I am using a short, wide window
@@ -185,7 +224,7 @@ Feature: Cashflow dashboard
     And scrolling it does not move the month selector or the net this month
     And the Cashflow screen itself does not scroll
 
-  Scenario: Both lists fit the screen, clear of the add button
+  Scenario: The list fits the screen, clear of the add button
     Given 8 planned transactions exist in November 2026
     And these transactions exist:
       | Title    | Type    | Amount | Sub-category         | Date       | Status    |
@@ -195,9 +234,40 @@ Feature: Cashflow dashboard
     Then the Cashflow screen itself does not scroll
     And the add button covers neither list
 
+  # --- Sort by date ---
+
+  Scenario: Upcoming can be turned to show the latest first
+    Given these transactions exist:
+      | Title     | Type    | Amount | Sub-category         | Date       | Status  |
+      | Rent      | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
+      | Broadband | Expense | 800    | Housing › House Rent | 2026-11-20 | Planned |
+    Then I see an "Oldest first" button
+    And Upcoming lists "Rent", "Broadband" in that order
+    When I tap "Oldest first"
+    Then I see a "Newest first" button
+    And Upcoming lists "Broadband", "Rent" in that order
+
+  Scenario: Completed can be turned to show the oldest first
+    Given these transactions exist:
+      | Title    | Type    | Amount | Sub-category         | Date       | Status    |
+      | Grocery  | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
+      | Pharmacy | Expense | 300    | Essentials › Grocery | 2026-11-12 | Completed |
+    When I open the Completed tab
+    Then I see a "Newest first" button
+    And Completed lists "Pharmacy", "Grocery" in that order
+    When I tap "Newest first"
+    Then Completed lists "Grocery", "Pharmacy" in that order
+
+  Scenario: Each tab keeps its own date order
+    When I tap "Oldest first"
+    And I open the Completed tab
+    Then I see a "Newest first" button
+    When I open the Upcoming tab
+    Then I see a "Newest first" button
+
   # --- Search ---
 
-  Scenario: Searching Upcoming narrows only Upcoming
+  Scenario: Searching Upcoming narrows only Upcoming and not its count
     Given these transactions exist:
       | Title    | Type    | Amount | Sub-category         | Date       | Status    |
       | Rent     | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
@@ -206,7 +276,9 @@ Feature: Cashflow dashboard
       | Grocery  | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
     When I search Upcoming for "rent"
     Then Upcoming lists "Rent"
-    And Completed lists "Rent top", "Grocery" in that order
+    And the "Upcoming" tab counts 2
+    When I open the Completed tab
+    Then Completed lists "Rent top", "Grocery" in that order
 
   Scenario: Searching Completed narrows only Completed
     Given these transactions exist:

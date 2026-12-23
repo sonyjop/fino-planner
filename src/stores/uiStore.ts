@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 export type AppTab = 'cashflow' | 'rules' | 'masterData' | 'annualSummary';
+export type CashflowList = 'upcoming' | 'completed';
 export type SheetType = 'transaction' | 'rule' | 'category' | 'instrument';
 export type SheetMode = 'create' | 'edit';
 
@@ -15,6 +16,9 @@ export interface ActiveSheet {
 interface UiState {
   activeTab: AppTab;
   activeSheet: ActiveSheet | null;
+  /** Which Cashflow list is open; it survives month changes and visits to other screens. */
+  cashflowList: CashflowList;
+  setCashflowList: (list: CashflowList) => void;
   setActiveTab: (tab: AppTab) => void;
   openSheet: (sheet: ActiveSheet) => void;
   closeSheet: () => void;
@@ -23,6 +27,8 @@ interface UiState {
 export const useUiStore = create<UiState>((set) => ({
   activeTab: 'cashflow',
   activeSheet: null,
+  cashflowList: 'upcoming',
+  setCashflowList: (list) => set({ cashflowList: list }),
   setActiveTab: (tab) => set({ activeTab: tab }),
   openSheet: (sheet) => set({ activeSheet: sheet }),
   closeSheet: () => set({ activeSheet: null }),

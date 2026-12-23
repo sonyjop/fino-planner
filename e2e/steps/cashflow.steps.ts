@@ -61,6 +61,7 @@ Then(/^the net this month is "([^"]*)"$/, async ({ app, page }, amount: string) 
 });
 
 Then(/^the Upcoming list scrolls on its own$/, async ({ app }) => {
+  await app.showSection('Upcoming');
   const list = app.section('Upcoming').locator('div').filter({ has: app.page.getByRole('button') }).first();
   const scrolls = await list.evaluate((el) => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY !== 'visible');
   expect(scrolls).toBe(true);
@@ -82,6 +83,7 @@ Then(/^the add button covers neither list$/, async ({ app, page }) => {
   await app.settled();
   const add = await page.getByRole('button', { name: 'Add transaction', exact: true }).boundingBox();
   for (const name of ['Upcoming', 'Completed'] as const) {
+    await app.showSection(name);
     const list = await app.section(name).locator('div').filter({ has: page.getByRole('button') }).first().boundingBox();
     expect(list!.y + list!.height, `bottom of the ${name} list`).toBeLessThanOrEqual(add!.y);
   }
@@ -91,6 +93,7 @@ Then(/^scrolling it does not move the month selector or the net this month$/, as
   const month = app.monthLabel();
   const balance = page.getByText('Net this month', { exact: true });
   const before = [await month.boundingBox(), await balance.boundingBox()];
+  await app.showSection('Upcoming');
   const list = app.section('Upcoming').locator('div').filter({ has: page.getByRole('button') }).first();
   await list.evaluate((el) => el.scrollBy(0, 200));
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -102,7 +105,7 @@ Given(/^I am using a short, wide window$/, async ({ page }) => {
 });
 
 Then(/^the Completed list has room for at least (\d+) rows?$/, async ({ app }, count: string) => {
-  await app.ensureTab('Cashflow');
+  await app.showSection('Completed');
   await app.settled();
   const rows = app.section('Completed').getByRole('button');
   await expect(rows).not.toHaveCount(0);
@@ -132,22 +135,44 @@ Then(/^the month selector and cards take about a fifth of the screen$/, async ({
   await app.settled();
   const area = (await cashflowArea(app).boundingBox())!;
   const top = (await app.monthLabel().boundingBox())!;
-  const upcoming = (await app.section('Upcoming').boundingBox())!;
-  const share = (upcoming.y - area.y) / area.height;
-  expect(share, `share above Upcoming (${top.y}..${upcoming.y} of ${area.height})`).toBeGreaterThan(0.12);
+  const tabs = (await app.cashflowTab('Upcoming').boundingBox())!;
+  const share = (tabs.y - area.y) / area.height;
+  expect(share, `share above the tabs (${top.y}..${tabs.y} of ${area.height})`).toBeGreaterThan(0.12);
   expect(share).toBeLessThan(0.26);
 });
 
-Then(/^Upcoming and Completed are the same height$/, async ({ app }) => {
+Then(/^the open list takes most of the rest of the screen$/, async ({ app }) => {
   await app.settled();
-  const [a, b] = [(await app.section('Upcoming').boundingBox())!, (await app.section('Completed').boundingBox())!];
-  expect(Math.abs(a.height - b.height), `Upcoming ${a.height} vs Completed ${b.height}`).toBeLessThanOrEqual(4);
+  const area = (await cashflowArea(app).boundingBox())!;
+  const panel = (await app.page.getByRole('tabpanel').boundingBox())!;
+  expect(panel.height / area.height, `list ${panel.height} of ${area.height}`).toBeGreaterThan(0.45);
+});
+
+Then(/^the (Upcoming|Completed) tab is open$/, async ({ app }, name: Section) => {
+  await app.ensureTab('Cashflow');
+  await expect(app.cashflowTab(name)).toHaveAttribute('aria-selected', 'true');
+});
+
+When(/^I open the (Upcoming|Completed) tab$/, async ({ app }, name: Section) => {
+  await app.showSection(name);
+});
+
+Then(/^the "(Upcoming|Completed)" tab counts (\d+)$/, async ({ app }, name: Section, count: string) => {
+  await app.ensureTab('Cashflow');
+  await expect(app.cashflowTab(name)).toHaveText(new RegExp(`${count}$`));
+});
+
+Then(/^"([^"]*)" is not shown$/, async ({ app, page }, title: string) => {
+  await app.settled();
+  await expect(page.getByRole('tabpanel').getByRole('button', { name: new RegExp(title) })).toHaveCount(0);
 });
 
 When(/^I search (Upcoming|Completed) for "([^"]*)"$/, async ({ app }, section: Section, text: string) => {
-  await app.section(section).getByRole('searchbox').fill(text);
+  await app.showSection(section);
+  await app.page.getByRole('searchbox', { name: `Search ${section}` }).fill(text);
 });
 
 When(/^I clear the (Upcoming|Completed) search$/, async ({ app }, section: Section) => {
-  await app.section(section).getByRole('searchbox').fill('');
+  await app.showSection(section);
+  await app.page.getByRole('searchbox', { name: `Search ${section}` }).fill('');
 });

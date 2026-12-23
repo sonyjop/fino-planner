@@ -7,7 +7,7 @@ import { useUiStore } from '../../stores/uiStore';
 import styles from './CashflowScreen.module.css';
 import MonthSelector from './MonthSelector';
 import NetThisMonthCard from './NetThisMonthCard';
-import TransactionSection from './TransactionSection';
+import TransactionTabs from './TransactionTabs';
 
 export default function CashflowScreen() {
   const transactions = useTransactionStore((s) => s.transactions);
@@ -26,12 +26,8 @@ export default function CashflowScreen() {
   }, [loadMonth]);
 
   const summary = summarizeTransactions(transactions);
-  const upcoming = transactions
-    .filter((tx) => tx.statusKind === 'planned')
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const completed = transactions
-    .filter((tx) => tx.statusKind === 'actual' || tx.statusKind === 'skipped')
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const upcoming = transactions.filter((tx) => tx.statusKind === 'planned');
+  const completed = transactions.filter((tx) => tx.statusKind === 'actual' || tx.statusKind === 'skipped');
 
   return (
     // aria-busy: the previous month's list stays on screen until the new one has loaded.
@@ -58,8 +54,7 @@ export default function CashflowScreen() {
         </div>
       </div>
 
-      <TransactionSection title="Upcoming" transactions={upcoming} emptyMessage="Nothing planned yet this month." />
-      <TransactionSection title="Completed" transactions={completed} emptyMessage="Nothing completed yet this month." />
+      <TransactionTabs upcoming={upcoming} completed={completed} />
 
       <button
         className={styles.fab}
