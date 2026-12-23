@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type AppTab = 'cashflow' | 'rules' | 'masterData' | 'annualSummary';
+export type AppTab = 'cashflow' | 'rules' | 'masterData' | 'annualSummary' | 'settings';
 export type CashflowList = 'upcoming' | 'completed';
 export type SheetType = 'transaction' | 'rule' | 'category' | 'instrument';
 export type SheetMode = 'create' | 'edit';

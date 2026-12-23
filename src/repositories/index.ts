@@ -9,8 +9,10 @@ import { DexieMetadataRepository } from './dexie/DexieMetadataRepository';
 import { DexieRuleRepository } from './dexie/DexieRuleRepository';
 import { DexieTransactionRepository } from './dexie/DexieTransactionRepository';
 import { EncryptingFiscalYearSummaryRepository } from './dexie/encrypting/EncryptingFiscalYearSummaryRepository';
+import { EncryptingDataTransferRepository } from './dexie/encrypting/EncryptingDataTransferRepository';
 import { EncryptingRuleRepository } from './dexie/encrypting/EncryptingRuleRepository';
 import { EncryptingTransactionRepository } from './dexie/encrypting/EncryptingTransactionRepository';
+import type { DataTransferRepository } from './interfaces/DataTransferRepository';
 import type { FiscalYearSummaryRepository } from './interfaces/FiscalYearSummaryRepository';
 import type { MetadataRepository } from './interfaces/MetadataRepository';
 import type { RuleRepository } from './interfaces/RuleRepository';
@@ -22,13 +24,24 @@ export const transactionRepository: TransactionRepository = encryptingTransactio
 
 // A rule's months (completed and skipped) are committed with the rule, encrypted the same way
 // as every other transaction (architecture.md §2.5 M4).
-export const ruleRepository: RuleRepository = new EncryptingRuleRepository(
+const encryptingRuleRepository = new EncryptingRuleRepository(
   new DexieRuleRepository(),
   cryptoService,
   (tx) => encryptingTransactionRepository.encode(tx),
 );
 
+export const ruleRepository: RuleRepository = encryptingRuleRepository;
+
 export const metadataRepository: MetadataRepository = new DexieMetadataRepository();
+
+// Export and import (Settings): whole-database reads and one-transaction replace.
+export const dataTransferRepository: DataTransferRepository = new EncryptingDataTransferRepository(
+  transactionRepository,
+  ruleRepository,
+  metadataRepository,
+  encryptingTransactionRepository,
+  encryptingRuleRepository,
+);
 
 export const fiscalYearSummaryRepository: FiscalYearSummaryRepository = new EncryptingFiscalYearSummaryRepository(
   new DexieFiscalYearSummaryRepository(),

@@ -1,0 +1,61 @@
+.screen {
+  padding-bottom: var(--space-6);
+}
+
+.subtitle {
+  color: var(--color-text-muted);
+  margin: -8px 0 var(--space-4);
+  font-size: 0.9rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.heading {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.text {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.warning {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-expense);
+}
+
+.note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.fileInput {
+  display: none;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-top: 1px solid #e4e7ef;
+  padding-top: var(--space-3);
+}
+
+.error {
+  color: var(--color-expense);
+  font-size: 0.9rem;
+}
+
+.ok {
+  color: var(--color-income);
+  font-size: 0.9rem;
+}

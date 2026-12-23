@@ -3,6 +3,7 @@ import AnnualSummaryScreen from '../screens/AnnualSummary/AnnualSummaryScreen';
 import CashflowScreen from '../screens/Cashflow/CashflowScreen';
 import MasterDataScreen from '../screens/MasterData/MasterDataScreen';
 import RulesScreen from '../screens/Rules/RulesScreen';
+import SettingsScreen from '../screens/Settings/SettingsScreen';
 import { useMetadataStore } from '../stores/metadataStore';
 import { useUiStore, type AppTab } from '../stores/uiStore';
 import styles from './AppShell.module.css';
@@ -13,6 +14,7 @@ const TABS: { id: AppTab; label: string }[] = [
   { id: 'rules', label: 'Rules' },
   { id: 'masterData', label: 'Master Data' },
   { id: 'annualSummary', label: 'Summary' },
+  { id: 'settings', label: 'Settings' },
 ];
 
 export default function AppShell() {
@@ -31,6 +33,7 @@ export default function AppShell() {
         {activeTab === 'rules' && <RulesScreen />}
         {activeTab === 'annualSummary' && <AnnualSummaryScreen />}
         {activeTab === 'masterData' && <MasterDataScreen />}
+        {activeTab === 'settings' && <SettingsScreen />}
       </main>
 
       <nav className={styles.bottomNav}>

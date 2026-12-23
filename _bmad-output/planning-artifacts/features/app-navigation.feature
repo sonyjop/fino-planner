@@ -9,7 +9,7 @@ Feature: App navigation and bottom sheets
 
   Scenario: The app opens on Cashflow
     Then I see the "Cashflow" screen
-    And the tab bar shows "Cashflow", "Rules", "Master Data" and "Summary", in that order
+    And the tab bar shows "Cashflow", "Rules", "Master Data", "Summary" and "Settings", in that order
     And the "Cashflow" tab is highlighted
 
   Scenario Outline: Each tab opens its screen
@@ -23,6 +23,7 @@ Feature: App navigation and bottom sheets
       | Rules       | Recurring Rules |
       | Master Data | Master Data     |
       | Summary     | Annual Summary  |
+      | Settings    | Settings        |
 
   Scenario: Each screen but Cashflow explains itself in one line
     When I open the "Rules" tab
@@ -31,6 +32,8 @@ Feature: App navigation and bottom sheets
     Then I see "Categories and how you pay"
     When I open the "Summary" tab
     Then I see "Planned vs committed, April to March"
+    When I open the "Settings" tab
+    Then I see "Save your data, or bring it back"
 
   Scenario: Every add and edit happens in a bottom sheet
     When I tap "Add transaction"

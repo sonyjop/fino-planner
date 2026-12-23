@@ -227,13 +227,13 @@ export class App {
 
   async openTab(name: string): Promise<void> {
     await this.tab(name).click();
-    const heading = { Cashflow: 'Cashflow', Rules: 'Recurring Rules', 'Master Data': 'Master Data', Summary: 'Annual Summary' }[name];
+    const heading = { Cashflow: 'Cashflow', Rules: 'Recurring Rules', 'Master Data': 'Master Data', Summary: 'Annual Summary', Settings: 'Settings' }[name];
     if (heading) await this.expectScreen(heading);
     if (name === 'Cashflow') await this.settled();
   }
 
   async ensureTab(name: string): Promise<void> {
-    const heading = { Cashflow: 'Cashflow', Rules: 'Recurring Rules', 'Master Data': 'Master Data', Summary: 'Annual Summary' }[name]!;
+    const heading = { Cashflow: 'Cashflow', Rules: 'Recurring Rules', 'Master Data': 'Master Data', Summary: 'Annual Summary', Settings: 'Settings' }[name]!;
     if (!(await this.heading(heading).isVisible())) await this.openTab(name);
   }
 
@@ -433,7 +433,7 @@ export class App {
 
   /** Runs a set-up action, then returns to the tab that was showing (set-up is invisible to the story). */
   async thenReturn(action: () => Promise<void>): Promise<void> {
-    const tabs = { Cashflow: 'Cashflow', 'Recurring Rules': 'Rules', 'Master Data': 'Master Data', 'Annual Summary': 'Summary' };
+    const tabs = { Cashflow: 'Cashflow', 'Recurring Rules': 'Rules', 'Master Data': 'Master Data', 'Annual Summary': 'Summary', Settings: 'Settings' };
     let current: string | undefined;
     for (const [heading, tab] of Object.entries(tabs)) if (await this.heading(heading).isVisible()) current = tab;
     await action();

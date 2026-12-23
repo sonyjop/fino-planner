@@ -60,7 +60,7 @@ export class EncryptingRuleRepository implements RuleRepository {
     });
   }
 
-  private async groupToStored(group: RuleGroup): Promise<StoredRuleGroupRecord> {
+  async groupToStored(group: RuleGroup): Promise<StoredRuleGroupRecord> {
     const encrypted: EncryptedGroupFields = { name: group.name, type: group.type, createdAt: group.createdAt };
     const { cipherPayload, iv } = await this.crypto.encrypt(encrypted);
     return {
@@ -90,7 +90,7 @@ export class EncryptingRuleRepository implements RuleRepository {
     };
   }
 
-  private async versionToStored(version: RuleVersion): Promise<StoredRuleVersionRecord> {
+  async versionToStored(version: RuleVersion): Promise<StoredRuleVersionRecord> {
     const encrypted: EncryptedVersionFields = {
       amount: version.amount,
       instrumentId: version.instrumentId,
