@@ -1,26 +1,21 @@
+/* The third card on the summary row: same size as Income and Expenses, in the primary colour. */
 .card {
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
   color: var(--color-text-on-primary);
   border-radius: var(--radius-card);
-  padding: var(--space-5);
-  margin-bottom: var(--space-4);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .label {
   font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.85;
+  margin-bottom: 4px;
+  opacity: 0.9;
 }
 
 .amount {
-  font-size: 2.25rem;
+  font-size: 0.95rem;
   font-weight: 700;
-  margin: var(--space-2) 0 var(--space-1);
-}
-
-.subtitle {
-  font-size: 0.85rem;
-  opacity: 0.85;
+  white-space: nowrap;
 }

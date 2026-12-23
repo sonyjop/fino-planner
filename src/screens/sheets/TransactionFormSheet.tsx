@@ -13,7 +13,7 @@ import { RuleService } from '../../services/RuleService';
 import { useMetadataStore } from '../../stores/metadataStore';
 import { useTransactionStore } from '../../stores/transactionStore';
 import { useUiStore } from '../../stores/uiStore';
-import { formatCurrency } from '../../utils/currency';
+import { formatCurrency, roundMoney } from '../../utils/currency';
 import { todayDateString } from '../../utils/date';
 import { leafOptions } from '../../utils/metadata';
 import styles from './TransactionFormSheet.module.css';
@@ -119,7 +119,7 @@ export default function TransactionFormSheet() {
   const completing = statusKind === 'actual';
   const split = completing && lines.length > 1;
   const firstLine = lines[0] ?? { instrumentId: '', amount: '' };
-  const total = lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0);
+  const total = lines.reduce((sum, line) => roundMoney(sum + (Number(line.amount) || 0)), 0);
 
   function setLine(index: number, patch: Partial<LineState>) {
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
@@ -270,7 +270,7 @@ export default function TransactionFormSheet() {
               type="number"
               inputMode="decimal"
               min="0"
-              step="1"
+              step="0.01"
               value={plannedAmount}
               onChange={(e) => setPlannedAmount(e.target.value)}
               placeholder="Enter planned amount"
@@ -286,7 +286,7 @@ export default function TransactionFormSheet() {
               type="number"
               inputMode="decimal"
               min="0"
-              step="1"
+              step="0.01"
               value={firstLine.amount}
               onChange={(e) => setLine(0, { amount: e.target.value })}
               placeholder="Enter actual amount"
@@ -302,7 +302,7 @@ export default function TransactionFormSheet() {
               type="number"
               inputMode="decimal"
               min="0"
-              step="1"
+              step="0.01"
               value={isUnplannedCompletion ? firstLine.amount : plannedAmount}
               onChange={(e) => (isUnplannedCompletion ? setLine(0, { amount: e.target.value }) : setPlannedAmount(e.target.value))}
               placeholder="Enter amount"
@@ -330,7 +330,7 @@ export default function TransactionFormSheet() {
                     type="number"
                     inputMode="decimal"
                     min="0"
-                    step="1"
+                    step="0.01"
                     value={line.amount}
                     onChange={(e) => setLine(index, { amount: e.target.value })}
                     required

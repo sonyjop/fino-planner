@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { Given, Step, Then, quoted } from '../support/app';
+import { Given, Step, Then, When, quoted } from '../support/app';
 
 type Section = 'Upcoming' | 'Completed';
 
@@ -28,7 +28,7 @@ Then(/^"([^"]*)" is (not )?listed under (Upcoming|Completed)$/, async ({ app }, 
   else await poll.toContain(title);
 });
 
-Then(/^(Upcoming|Completed) lists (.+) in that order$/, async ({ app }, section: Section, list: string) => {
+Then(/^(Upcoming|Completed) lists ("[^"]*"(?:, "[^"]*")*)(?: in that order)?$/, async ({ app }, section: Section, list: string) => {
   await expect.poll(() => app.titles(section)).toEqual(quoted(list));
 });
 
@@ -108,6 +108,46 @@ Then(/^the Completed list has room for at least (\d+) rows?$/, async ({ app }, c
   await expect(rows).not.toHaveCount(0);
   // Rows squeezed out of a zero-height list still exist, so check the space they have.
   const row = await rows.first().boundingBox();
-  const list = await app.section('Completed').locator('xpath=./div').boundingBox();
+  const list = await app.section('Completed').locator('div').filter({ has: app.page.getByRole('button') }).first().boundingBox();
   expect(list!.height).toBeGreaterThanOrEqual(row!.height * Number(count));
+});
+
+// --- Compact layout and search ------------------------------------------------------
+
+Then(/^the "(Income|Expenses)" card, the "(Income|Expenses)" card and the net this month are on one row$/, async ({ app, page }, a: string, b: string) => {
+  await app.settled();
+  const top = async (text: string) => (await page.getByText(text, { exact: true }).first().boundingBox())!.y;
+  const tops = [await top(a), await top(b), await top('Net this month')];
+  expect(Math.max(...tops) - Math.min(...tops), 'card titles on one row').toBeLessThanOrEqual(2);
+});
+
+Then(/^nothing sits above the month selector but the top of the screen$/, async ({ app, page }) => {
+  await app.settled();
+  const month = (await app.monthLabel().boundingBox())!;
+  expect(month.y, 'month selector top').toBeLessThanOrEqual(40);
+  await expect(page.getByText('Plan ahead, stay in control')).toHaveCount(0);
+});
+
+Then(/^the month selector and cards take about a fifth of the screen$/, async ({ app }) => {
+  await app.settled();
+  const area = (await cashflowArea(app).boundingBox())!;
+  const top = (await app.monthLabel().boundingBox())!;
+  const upcoming = (await app.section('Upcoming').boundingBox())!;
+  const share = (upcoming.y - area.y) / area.height;
+  expect(share, `share above Upcoming (${top.y}..${upcoming.y} of ${area.height})`).toBeGreaterThan(0.12);
+  expect(share).toBeLessThan(0.26);
+});
+
+Then(/^Upcoming and Completed are the same height$/, async ({ app }) => {
+  await app.settled();
+  const [a, b] = [(await app.section('Upcoming').boundingBox())!, (await app.section('Completed').boundingBox())!];
+  expect(Math.abs(a.height - b.height), `Upcoming ${a.height} vs Completed ${b.height}`).toBeLessThanOrEqual(4);
+});
+
+When(/^I search (Upcoming|Completed) for "([^"]*)"$/, async ({ app }, section: Section, text: string) => {
+  await app.section(section).getByRole('searchbox').fill(text);
+});
+
+When(/^I clear the (Upcoming|Completed) search$/, async ({ app }, section: Section) => {
+  await app.section(section).getByRole('searchbox').fill('');
 });

@@ -24,8 +24,7 @@ Feature: App navigation and bottom sheets
       | Master Data | Master Data     |
       | Summary     | Annual Summary  |
 
-  Scenario: Each screen explains itself in one line
-    Then I see "Plan ahead, stay in control"
+  Scenario: Each screen but Cashflow explains itself in one line
     When I open the "Rules" tab
     Then I see "Automate your monthly plan"
     When I open the "Master Data" tab

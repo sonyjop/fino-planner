@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import Icon from '../../components/Icon';
-import ScrollableList from '../../components/ScrollableList';
 import SummaryCard from '../../components/SummaryCard';
 import { summarizeTransactions } from '../../services/BalanceService';
 import { useTransactionStore } from '../../stores/transactionStore';
@@ -8,7 +7,7 @@ import { useUiStore } from '../../stores/uiStore';
 import styles from './CashflowScreen.module.css';
 import MonthSelector from './MonthSelector';
 import NetThisMonthCard from './NetThisMonthCard';
-import TransactionRow from './TransactionRow';
+import TransactionSection from './TransactionSection';
 
 export default function CashflowScreen() {
   const transactions = useTransactionStore((s) => s.transactions);
@@ -37,52 +36,30 @@ export default function CashflowScreen() {
   return (
     // aria-busy: the previous month's list stays on screen until the new one has loaded.
     <div className={styles.screen} aria-busy={loading}>
-      <h1>Cashflow</h1>
-      <p className={styles.subtitle}>Plan ahead, stay in control</p>
+      {/* The screen's name stays for screen readers and tests; it takes no room. */}
+      <h1 className={styles.visuallyHidden}>Cashflow</h1>
 
-      <MonthSelector />
-      <NetThisMonthCard amount={summary.netThisMonth} />
-
-      <div className={styles.summaryRow}>
-        <SummaryCard
-          title="Income"
-          tone="income"
-          actual={summary.income.committed}
-          planned={summary.income.planned}
-        />
-        <SummaryCard
-          title="Expenses"
-          tone="expense"
-          actual={summary.expenses.committed}
-          planned={summary.expenses.planned}
-        />
+      <div className={styles.summary}>
+        <MonthSelector />
+        <div className={styles.summaryRow}>
+          <SummaryCard
+            title="Income"
+            tone="income"
+            actual={summary.income.committed}
+            planned={summary.income.planned}
+          />
+          <SummaryCard
+            title="Expenses"
+            tone="expense"
+            actual={summary.expenses.committed}
+            planned={summary.expenses.planned}
+          />
+          <NetThisMonthCard amount={summary.netThisMonth} />
+        </div>
       </div>
 
-      <div className={upcoming.length === 0 ? styles.section : styles.sectionWithRows}>
-        <h2 className={styles.sectionTitle}>Upcoming</h2>
-        {upcoming.length === 0 ? (
-          <p className={styles.empty}>Nothing planned yet this month.</p>
-        ) : (
-          <ScrollableList fill>
-            {upcoming.map((tx) => (
-              <TransactionRow key={tx.id} transaction={tx} />
-            ))}
-          </ScrollableList>
-        )}
-      </div>
-
-      <div className={completed.length === 0 ? styles.section : styles.sectionWithRows}>
-        <h2 className={styles.sectionTitle}>Completed</h2>
-        {completed.length === 0 ? (
-          <p className={styles.empty}>Nothing completed yet this month.</p>
-        ) : (
-          <ScrollableList fill>
-            {completed.map((tx) => (
-              <TransactionRow key={tx.id} transaction={tx} />
-            ))}
-          </ScrollableList>
-        )}
-      </div>
+      <TransactionSection title="Upcoming" transactions={upcoming} emptyMessage="Nothing planned yet this month." />
+      <TransactionSection title="Completed" transactions={completed} emptyMessage="Nothing completed yet this month." />
 
       <button
         className={styles.fab}

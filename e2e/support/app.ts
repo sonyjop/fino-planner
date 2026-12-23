@@ -368,7 +368,7 @@ export class App {
   // --- Cashflow --------------------------------------------------------------
 
   section(name: 'Upcoming' | 'Completed'): Locator {
-    return this.page.getByRole('heading', { level: 2, name, exact: true }).locator('xpath=..');
+    return this.page.getByRole('heading', { level: 2, name, exact: true }).locator('xpath=ancestor::section[1]');
   }
 
   /** Row titles in a Cashflow section, top to bottom. */

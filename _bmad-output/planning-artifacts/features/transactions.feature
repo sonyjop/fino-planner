@@ -39,6 +39,21 @@ Feature: Transactions
     And "Broadband" is listed under Upcoming
     And the "Broadband" row shows "− ₹999"
 
+  Scenario: Amounts can have paise
+    Given these transactions exist:
+      | Title  | Type    | Amount  | Sub-category         | Date       | Status  |
+      | Fuel   | Expense | 100.10  | Essentials › Grocery | 2026-11-06 | Planned |
+      | Milk   | Expense | 200.20  | Essentials › Grocery | 2026-11-07 | Planned |
+    Then the "Fuel" row shows "− ₹100.10"
+    And the "Expenses" card shows "₹0" with "Planned ₹300.30"
+    And the net this month is "-₹300.30"
+
+  Scenario: Whole amounts are shown without paise
+    Given these transactions exist:
+      | Title | Type    | Amount  | Sub-category         | Date       | Status  |
+      | Fuel  | Expense | 1500.00 | Essentials › Grocery | 2026-11-06 | Planned |
+    Then the "Fuel" row shows "− ₹1,500"
+
   Scenario: Adding an income
     When I tap "Add transaction"
     And I fill "Title" with "Salary"

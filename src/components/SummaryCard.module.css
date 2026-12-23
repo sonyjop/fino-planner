@@ -2,19 +2,21 @@
   background: var(--color-surface);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  padding: var(--space-4);
-  flex: 1;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .title {
-  font-size: 0.8rem;
+  font-size: 0.7rem;
   color: var(--color-text-muted);
   margin-bottom: 4px;
 }
 
 .actual {
-  font-size: 1.4rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .income {
@@ -26,7 +28,8 @@
 }
 
 .planned {
-  font-size: 0.75rem;
+  font-size: 0.65rem;
   color: var(--color-text-muted);
   margin-top: 2px;
+  white-space: nowrap;
 }

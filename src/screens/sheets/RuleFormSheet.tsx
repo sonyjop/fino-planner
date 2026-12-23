@@ -286,7 +286,7 @@ export default function RuleFormSheet() {
               type="number"
               inputMode="decimal"
               min="0"
-              step="1"
+              step="0.01"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="Enter amount"
