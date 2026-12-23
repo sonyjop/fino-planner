@@ -48,10 +48,11 @@
 .navItem,
 .navItemActive {
   flex: 1;
-  padding: var(--space-3) var(--space-2);
+  padding: var(--space-3) var(--space-1);
   border: none;
   background: none;
-  font-size: 0.75rem;
+  font-size: 0.7rem;
+  white-space: nowrap;
   color: var(--color-text-muted);
   cursor: pointer;
 }
