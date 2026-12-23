@@ -25,3 +25,12 @@ review_loop_iteration: 0
 - Search sits on the heading row of each list (no extra height), is a native `type="search"` at 16 px (no iOS zoom), narrows that list only and matches title, notes, category, sub-category and how it was paid; every word must match. "No matches." when nothing does. The cards always total the whole month.
 - Paise: inputs `step="0.01"`; `formatCurrency` shows paise only when there are some (₹1,500 / ₹1,500.50); `roundMoney` keeps month, category and payment totals to the paisa so 100.10 + 200.20 is 300.30.
 - Verification: tsc, eslint, vitest (two failures come from the uncommitted "Savings" seed edit, not this change); full e2e.
+
+## Follow-up: tabs and date order (2026-12-23)
+
+Asked for after seeing the equal split: Upcoming and Completed become two tabs, with a date sort.
+
+- One list takes the whole height under the 20% header (about twice the rows of the equal split); the tab labels carry the row counts of the whole month, ignoring the search.
+- One search box and one date-order button serve the open tab; each tab keeps its own query and order (Upcoming "Oldest first", Completed "Newest first" until flipped). The button names the current order and flips it.
+- The open tab lives in `uiStore` (`cashflowList`), so it survives a month change and a visit to another screen; search and order reset when Cashflow is left.
+- Gherkin: the two-lists-share-the-height scenario became "the open list takes the rest"; new tab, count and sort scenarios; "Nothing completed yet…" scenarios now open the Completed tab first. E2E helpers `showSection`/`cashflowTab` open the tab a step needs.

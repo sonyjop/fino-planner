@@ -367,12 +367,26 @@ export class App {
 
   // --- Cashflow --------------------------------------------------------------
 
+  /** The open tab's list panel. Only one is on screen, so open the tab first (showSection). */
   section(name: 'Upcoming' | 'Completed'): Locator {
-    return this.page.getByRole('heading', { level: 2, name, exact: true }).locator('xpath=ancestor::section[1]');
+    return this.page.getByRole('tabpanel', { name: new RegExp(`^${name}`) });
+  }
+
+  cashflowTab(name: 'Upcoming' | 'Completed'): Locator {
+    return this.page.getByRole('tab', { name: new RegExp(`^${name}`) });
+  }
+
+  /** Opens the Upcoming or Completed tab if it isn't the open one. */
+  async showSection(name: 'Upcoming' | 'Completed'): Promise<void> {
+    await this.ensureTab('Cashflow');
+    const tab = this.cashflowTab(name);
+    if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
   }
 
   /** Row titles in a Cashflow section, top to bottom. */
   async titles(section: 'Upcoming' | 'Completed'): Promise<string[]> {
+    await this.showSection(section);
     await this.settled();
     const rows = this.section(section).getByRole('button');
     return (await rows.allInnerTexts()).map((t) => t.split('\n')[0].trim());
@@ -381,9 +395,10 @@ export class App {
   /** A transaction row by title, in a given section or either. */
   async row(title: string, section?: 'Upcoming' | 'Completed'): Promise<Locator> {
     await this.ensureTab('Cashflow');
-    await this.settled();
     const sections = section ? [section] : (['Upcoming', 'Completed'] as const);
     for (const name of sections) {
+      await this.showSection(name);
+      await this.settled();
       const rows = this.section(name).getByRole('button');
       const texts = await rows.allInnerTexts();
       const index = texts.findIndex((t) => t.split('\n')[0].trim() === title);

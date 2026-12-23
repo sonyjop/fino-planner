@@ -1,0 +1,84 @@
+/* A two-way switch for Upcoming and Completed, a search and date-order row, and the open
+   list filling the height that is left. */
+.tabs {
+  display: flex;
+  background: #e6e9f2;
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  margin-bottom: var(--space-2);
+}
+
+.tab {
+  flex: 1;
+  border: none;
+  background: none;
+  border-radius: var(--radius-pill);
+  padding: 6px var(--space-3);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.tabOpen {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+}
+
+.count {
+  font-weight: 500;
+  margin-left: 2px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.search {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid #d7dbe6;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+}
+
+.search:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.sort {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: var(--space-2);
+  cursor: pointer;
+}
+
+.panel {
+  flex: 1 1 0;
+  min-height: 7rem;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-2);
+}
+
+.empty {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  margin: 0;
+  padding: var(--space-2) 0;
+}
