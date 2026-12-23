@@ -26,6 +26,12 @@
   font-size: 0.9rem;
 }
 
+.status {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
 .warning {
   margin: 0;
   font-size: 0.85rem;

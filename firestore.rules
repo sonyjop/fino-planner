@@ -1,13 +1,45 @@
 rules_version = '2';
 
 // finoPlanner (architecture.md §10). Publish in the Firebase console: Firestore > Rules.
-// Build F1b: a signed-in person may read and create their own key profile, and nothing else.
-// The profile can't be replaced or deleted from the app, so a second device can't be locked out
-// by an overwrite; F4 hardens these rules and adds the data collections.
+// Build F1b: a signed-in person may read and create their own key profile. The profile can't be
+// replaced or deleted from the app, so a second device can't be locked out by an overwrite.
+// Build F2 (cloud backup): they may also read, create and update their own encrypted records under
+// transactions, rules and metadata. Nothing is ever deleted (a removal leaves a marker), a record
+// holds only the fields below, and an older change can't replace a newer one. F4 hardens these
+// further and adds emulator tests.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
     match /users/{uid} {
-      allow read, create: if request.auth != null && request.auth.uid == uid;
+      allow read, create: if isOwner(uid);
+
+      match /{collection}/{docId} {
+        allow read: if isOwner(uid) && collection in ['transactions', 'rules', 'metadata'];
+
+        allow create: if isOwner(uid)
+          && collection in ['transactions', 'rules', 'metadata']
+          && validRecord(docId);
+
+        allow update: if isOwner(uid)
+          && collection in ['transactions', 'rules', 'metadata']
+          && validRecord(docId)
+          && request.resource.data.changedAt >= resource.data.changedAt;
+      }
+    }
+
+    function validRecord(docId) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['id', 'changedAt', 'syncedAt', 'deleted', 'schemaVersion'])
+        && data.keys().hasOnly(['id', 'changedAt', 'syncedAt', 'deleted', 'schemaVersion', 'cipherPayload', 'iv'])
+        && data.id == docId
+        && data.changedAt is string
+        && data.deleted is bool
+        && data.schemaVersion is int
+        && data.syncedAt == request.time
+        && (data.deleted || (data.cipherPayload is string && data.iv is string));
     }
   }
 }

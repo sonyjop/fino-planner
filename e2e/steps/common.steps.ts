@@ -63,8 +63,10 @@ When(/^I cancel the Google sign-in$/, async ({ app }) => {
   await app.signIn();
 });
 
-Step(/^the internet is (down|back)$/, async ({ app }, state: string) => {
+Step(/^the internet is (down|back)$/, async ({ app, page }, state: string) => {
   await app.setInternet(state === 'back');
+  // A real browser announces the connection coming back; the stand-in flag can't.
+  if (state === 'back') await page.evaluate(() => window.dispatchEvent(new Event('online')));
 });
 
 Then(/^my account holds only the key settings$/, async ({ app }) => {

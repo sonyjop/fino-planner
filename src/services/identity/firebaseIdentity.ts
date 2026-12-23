@@ -1,28 +1,14 @@
-import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
-  getAuth,
   signInWithPopup,
   signOut as firebaseSignOut,
   type AuthProvider,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, getFirestore, setDoc } from 'firebase/firestore/lite';
+import { doc, getDoc, setDoc } from 'firebase/firestore/lite';
 import type { KeyProfile } from '../../models/KeyProfile';
+import { auth, firestore } from './firebaseApp';
 import { IdentityError, type IdentityService, type SignedInUser } from './IdentityService';
-
-// The web config is public by design (.env); sign-in, the cloud rules and the passphrase
-// protect the data, not these values.
-const app = initializeApp({
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-});
-const auth = getAuth(app);
-const firestore = getFirestore(app);
 
 const PROVIDERS: Record<string, { create: () => AuthProvider; name: string }> = {
   google: { create: () => new GoogleAuthProvider(), name: 'Google' },

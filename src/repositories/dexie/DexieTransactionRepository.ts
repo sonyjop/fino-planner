@@ -1,4 +1,5 @@
 import { db } from './db';
+import { queueChange } from './outbox';
 import type { StoredTransactionRecord } from './StoredRecords';
 
 /**
@@ -28,10 +29,16 @@ export class DexieTransactionRepository {
   }
 
   async save(record: StoredTransactionRecord): Promise<void> {
-    await db.transactions.put(record);
+    await db.transaction('rw', db.transactions, db.syncOutbox, async () => {
+      await db.transactions.put(record);
+      await queueChange('transaction', record.id, 'upsert');
+    });
   }
 
   async delete(id: string): Promise<void> {
-    await db.transactions.delete(id);
+    await db.transaction('rw', db.transactions, db.syncOutbox, async () => {
+      await db.transactions.delete(id);
+      await queueChange('transaction', id, 'delete');
+    });
   }
 }

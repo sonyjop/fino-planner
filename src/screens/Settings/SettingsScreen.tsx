@@ -5,11 +5,13 @@ import Card from '../../components/Card';
 import { ImportError, describeSnapshot } from '../../domain/dataExport';
 import type { DataSnapshot } from '../../models/DataExport';
 import { DataTransferService } from '../../services/DataTransferService';
+import { SyncService, type SyncStatus } from '../../services/SyncService';
 import { useAnnualSummaryStore } from '../../stores/annualSummaryStore';
 import { useMetadataStore } from '../../stores/metadataStore';
 import { useRuleStore } from '../../stores/ruleStore';
 import { useTransactionStore } from '../../stores/transactionStore';
 import styles from './SettingsScreen.module.css';
+import { useSyncStatus } from './useSyncStatus';
 
 const LAST_EXPORT_KEY = 'finoPlanner.lastExport';
 
@@ -52,6 +54,24 @@ async function deliver(fileName: string, text: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** What the Cloud backup card says, and whether it offers to sign in again. */
+function describeBackup({ state, waiting }: SyncStatus): { headline: string; signIn: boolean } {
+  switch (state) {
+    case 'offline':
+      return { headline: 'Offline', signIn: false };
+    case 'denied':
+      return { headline: 'The cloud storage refused access. The rules may not be published yet.', signIn: false };
+    case 'signedOut':
+      return { headline: 'Sign in to back up your data', signIn: true };
+    case 'wrongAccount':
+      return { headline: 'This device is linked to a different account. Sign in again with the right one.', signIn: true };
+    case 'error':
+      return { headline: 'Couldn’t back up. Trying again soon.', signIn: false };
+    default:
+      return { headline: waiting > 0 ? 'Backing up…' : 'Backed up', signIn: false };
+  }
+}
+
 interface Pending {
   snapshot: DataSnapshot;
   fileName: string;
@@ -65,6 +85,8 @@ export default function SettingsScreen() {
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const backup = useSyncStatus();
+  const { headline, signIn } = describeBackup(backup);
 
   async function exportData() {
     setMessage(null);
@@ -128,6 +150,27 @@ export default function SettingsScreen() {
     <div className={styles.screen}>
       <h1>Settings</h1>
       <p className={styles.subtitle}>Save your data, or bring it back</p>
+
+      <Card className={styles.card}>
+        <h2 className={styles.heading}>Cloud backup</h2>
+        <p className={styles.text}>
+          Every change you save is also kept in your account, encrypted with your passphrase: the cloud holds no
+          titles, amounts or categories.
+        </p>
+        <p className={styles.status}>{headline}</p>
+        {backup.waiting > 0 && (
+          <p className={styles.note}>
+            {backup.waiting} {backup.waiting === 1 ? 'change' : 'changes'} waiting
+          </p>
+        )}
+        {backup.state === 'synced' && backup.waiting === 0 && backup.lastSyncedAt && (
+          <p className={styles.note}>Last backup {format(new Date(backup.lastSyncedAt), 'd MMM yyyy, HH:mm')}</p>
+        )}
+        {signIn && <Button onClick={() => void SyncService.signIn()}>Sign in again</Button>}
+        <Button variant="secondary" onClick={() => void SyncService.syncNow()}>
+          Sync now
+        </Button>
+      </Card>
 
       <Card className={styles.card}>
         <h2 className={styles.heading}>Export data</h2>

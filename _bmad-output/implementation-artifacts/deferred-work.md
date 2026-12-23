@@ -13,12 +13,15 @@
 - source_spec: none
   summary: Build F1b — Google sign-in against fino-planner-dev (Firebase SDK wired from `.env`), the cloud key profile at /users/{uid} (KDF parameters, salt, verification hash) and second-device set-up from the same passphrase; nothing else uploaded (architecture §10).
   evidence: Split from Build F1 on 2026-11-13 at the user's choice; F1a (security hardening and the January-rules re-import) is built first because the uploaded profile must already carry the 600,000-iteration parameters.
-- source_spec: none
-  summary: Build F1c — an outbox entry and deletion marker written in the same Dexie transaction as every repository write (transactions, rule groups with versions, metadata), for F2's push (architecture §5, §10).
-  evidence: Split from Build F1 on 2026-11-13 at the user's choice; independent of F1a and F1b, invisible to the user, and adding tables needs no site-data clear. Planned after F1b.
 - source_spec: `_bmad-output/implementation-artifacts/spec-build-f1b-google-sign-in.md`
   summary: Build F1d — more sign-in options (Microsoft and/or email link) with a settings screen to link several sign-in methods to one account, and the matching content-security-policy entries.
   evidence: Raised 2026-11-21 while reviewing F1b. F1b stays Google-only but provider-neutral; different providers give different Firebase uids unless linked (same verified email auto-links if the console's "link accounts that use the same email" setting is on, to be confirmed). Planned after F1c; the user hasn't chosen which providers.
 - source_spec: `_bmad-output/implementation-artifacts/spec-build-f1b-google-sign-in.md`
   summary: The content security policy may block part of Google's real sign-in popup (extra origins loaded by apis.google.com or extra frames); unverified, medium if true.
   evidence: Playwright runs against a stand-in, so only a real sign-in on `npm run build && npm run preview` (policy applied) shows any violation in the browser console. Settle it with that check on a Mac and an iPhone; add the origins it names to `vite.config.ts`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-build-f1c-f2-cloud-backup.md`
+  summary: Build F3 — pull and merge: download everything on a new or reset device after sign-in and passphrase, live updates, latest-change-wins, rule groups, summary rebuild, "Updated from another device".
+  evidence: F2 only pushes (a backup). Release F2 and F3 together so a second device can read what the first uploaded. Also needed before the planned per-FY local cache (architecture §6.3): export reads only what is on the phone.
+- source_spec: `_bmad-output/implementation-artifacts/spec-build-f1c-f2-cloud-backup.md`
+  summary: Build F4 — harden the cloud rules and test them against the Firebase emulator; add a two-device e2e scenario.
+  evidence: The F2 rules were written by hand and checked only through the stand-in cloud; a mistake in them shows up only against the real service.

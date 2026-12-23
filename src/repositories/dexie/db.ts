@@ -9,13 +9,26 @@ import type {
   StoredTransactionRecord,
 } from './StoredRecords';
 
+/** What the outbox queues: a pointer to a record, not its content (architecture.md §5, §10). */
+export type OutboxEntityType = 'transaction' | 'rule' | 'metadata';
+
+/** One waiting upload. A record has at most one: a newer write replaces the entry for it. */
 export interface SyncOutboxEntry {
   localSeq?: number;
-  entityType: 'transaction' | 'rule' | 'metadataGroup';
+  entityType: OutboxEntityType;
   entityId: string;
   op: 'upsert' | 'delete';
-  payload: unknown;
+  /** When the change was made, on this device's clock — the cloud copy's `changedAt`. */
   createdAt: string;
+  attempts: number;
+  lastError?: string;
+}
+
+/** Whether this device has queued the records it held before the outbox existed. */
+export interface SyncStateRecord {
+  id: 'default';
+  queuedExisting: boolean;
+  lastSyncedAt?: string;
 }
 
 export interface MonthCacheMetaRecord {
@@ -35,6 +48,7 @@ class FinoPlannerDB extends Dexie {
   ruleVersions!: Table<StoredRuleVersionRecord, string>;
   metadataGroups!: Table<MetadataGroup, string>;
   syncOutbox!: Table<SyncOutboxEntry, number>;
+  syncState!: Table<SyncStateRecord, string>;
   monthCacheMeta!: Table<MonthCacheMetaRecord, string>;
   authConfig!: Table<AuthConfigRecord, string>;
   fySummaries!: Table<StoredFiscalYearSummaryRecord, number>;
@@ -70,6 +84,13 @@ class FinoPlannerDB extends Dexie {
       rules: null,
       ruleGroups: 'id, status, updatedAt',
       ruleVersions: 'id, ruleGroupId, [ruleGroupId+version], state, startDate',
+    });
+    // The outbox is a list of pointers, one per record (architecture.md §5), and the device
+    // remembers whether it has queued what it already held. The outbox was never written
+    // before this version, so redefining its indexes loses nothing.
+    this.version(6).stores({
+      syncOutbox: '++localSeq, [entityType+entityId], createdAt',
+      syncState: 'id',
     });
   }
 }

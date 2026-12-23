@@ -4,6 +4,7 @@ import CashflowScreen from '../screens/Cashflow/CashflowScreen';
 import MasterDataScreen from '../screens/MasterData/MasterDataScreen';
 import RulesScreen from '../screens/Rules/RulesScreen';
 import SettingsScreen from '../screens/Settings/SettingsScreen';
+import { SyncService } from '../services/SyncService';
 import { useMetadataStore } from '../stores/metadataStore';
 import { useUiStore, type AppTab } from '../stores/uiStore';
 import styles from './AppShell.module.css';
@@ -25,6 +26,12 @@ export default function AppShell() {
   useEffect(() => {
     loadMetadata(); // seeds Master Data on first run, no-op afterward
   }, [loadMetadata]);
+
+  // Cloud backup runs while the app is unlocked, which is exactly while the shell is mounted.
+  useEffect(() => {
+    SyncService.start();
+    return () => SyncService.stop();
+  }, []);
 
   return (
     <div className={styles.shell}>

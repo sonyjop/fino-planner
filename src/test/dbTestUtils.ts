@@ -23,6 +23,7 @@ export function setUpTestDatabase(): void {
       db.ruleVersions.clear(),
       db.metadataGroups.clear(),
       db.syncOutbox.clear(),
+      db.syncState.clear(),
       db.monthCacheMeta.clear(),
       db.authConfig.clear(),
       db.fySummaries.clear(),
