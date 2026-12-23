@@ -2,6 +2,7 @@ import type { TransactionType } from '../models/common';
 import type { FiscalYearSummary, PlannedCommitted } from '../models/FiscalYearSummary';
 import type { Transaction } from '../models/Transaction';
 import { ruleRepository, transactionRepository } from '../repositories';
+import { roundMoney } from '../utils/currency';
 import { fiscalYearMonths } from '../utils/date';
 import { computeVirtualPlannedTransactions, mergeStoredWithVirtual } from './RuleEngineService';
 
@@ -31,17 +32,17 @@ function totalsFor(transactions: Transaction[], type: TransactionType): { commit
     planned += tx.plannedAmount;
     committed += committedAmount(tx);
   }
-  return { committed, planned };
+  return { committed: roundMoney(committed), planned: roundMoney(planned) };
 }
 
 function effectiveTotal(transactions: Transaction[], type: TransactionType): number {
-  return transactions.filter((tx) => tx.type === type).reduce((total, tx) => total + effectiveAmount(tx), 0);
+  return transactions.filter((tx) => tx.type === type).reduce((total, tx) => roundMoney(total + effectiveAmount(tx)), 0);
 }
 
 /** Pure — shared by the async repository path below and by stores that already hold the month in memory. */
 export function summarizeTransactions(transactions: Transaction[]): MonthSummary {
   return {
-    netThisMonth: effectiveTotal(transactions, 'income') - effectiveTotal(transactions, 'expense'),
+    netThisMonth: roundMoney(effectiveTotal(transactions, 'income') - effectiveTotal(transactions, 'expense')),
     income: totalsFor(transactions, 'income'),
     expenses: totalsFor(transactions, 'expense'),
   };
@@ -71,12 +72,12 @@ export function summarizeFiscalYear(transactions: Transaction[], fyStartYear: nu
     const committed = committedAmount(tx);
 
     const monthBucket = months[index][tx.type];
-    monthBucket.planned += planned;
-    monthBucket.committed += committed;
+    monthBucket.planned = roundMoney(monthBucket.planned + planned);
+    monthBucket.committed = roundMoney(monthBucket.committed + committed);
 
     const categoryBucket = (categories[tx.type][tx.subCategoryId] ??= zero());
-    categoryBucket.planned += planned;
-    categoryBucket.committed += committed;
+    categoryBucket.planned = roundMoney(categoryBucket.planned + planned);
+    categoryBucket.committed = roundMoney(categoryBucket.committed + committed);
   }
 
   return { fyStartYear, months, categories, updatedAt: new Date().toISOString() };

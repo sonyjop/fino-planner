@@ -1,4 +1,5 @@
 import type { PaymentLine } from '../models/Transaction';
+import { roundMoney } from '../utils/currency';
 
 /**
  * How a completed transaction was paid (architecture.md §2.3): one or more lines, each an
@@ -19,7 +20,7 @@ export function normalizePayments(lines: PaymentLine[]): PaymentLine[] {
 }
 
 export function paymentsTotal(lines: PaymentLine[]): number {
-  return lines.reduce((total, line) => total + line.amount, 0);
+  return lines.reduce((total, line) => roundMoney(total + line.amount), 0);
 }
 
 /** Why these lines can't be saved, or undefined when they can. */

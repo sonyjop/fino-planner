@@ -3,10 +3,15 @@ Feature: Cashflow dashboard
   I want one screen that shows what's coming, what's done and where I'll end up
   So that I can see at a glance whether the month works out
 
-  The home screen. It shows one month: a net-this-month figure, income and expense
-  cards, and the month's transactions split into Upcoming (still planned) and
-  Completed. Rule occurrences appear here too, and a rule month that was skipped is
-  listed under Completed (recurring-rules-materialization.feature).
+  The home screen. It shows one month: income, expense and net-this-month cards side
+  by side under the month selector, and the month's transactions split into Upcoming
+  (still planned) and Completed. Rule occurrences appear here too, and a rule month
+  that was skipped is listed under Completed (recurring-rules-materialization.feature).
+
+  The screen has no title or tagline, so nothing sits above the month selector. The
+  month selector and the three cards take about a fifth of the height and Upcoming and
+  Completed share the rest equally. Each list has its own search box, which narrows
+  that list only; the cards always add up the whole month.
 
   Background:
     Given today is 2 November 2026
@@ -68,7 +73,6 @@ Feature: Cashflow dashboard
       | Grocery   | Expense | 6000   | Essentials › Grocery               | 2026-11-03 | Completed |
       | Rent      | Expense | 24000  | Housing › House Rent               | 2026-11-05 | Planned   |
     Then the net this month is "₹30,000"
-    And I see "after all planned transactions"
     # Completed rows count what was actually paid; planned rows count what is planned:
     # (50,000 + 10,000) − (6,000 + 24,000).
 
@@ -85,6 +89,15 @@ Feature: Cashflow dashboard
     And the "Expenses" card shows "₹0" with "Planned ₹0"
     And I see "Nothing planned yet this month."
     And I see "Nothing completed yet this month."
+
+  Scenario: The three cards sit side by side under the month selector
+    Then the "Income" card, the "Expenses" card and the net this month are on one row
+    And nothing sits above the month selector but the top of the screen
+
+  Scenario: The cards take a fifth of the height and the two lists share the rest
+    Given 3 planned transactions exist in November 2026
+    Then the month selector and cards take about a fifth of the screen
+    And Upcoming and Completed are the same height
 
   # --- Upcoming and Completed ---
 
@@ -181,6 +194,56 @@ Feature: Cashflow dashboard
       | Fuel     | Expense | 2000   | Essentials › Grocery | 2026-11-06 | Completed |
     Then the Cashflow screen itself does not scroll
     And the add button covers neither list
+
+  # --- Search ---
+
+  Scenario: Searching Upcoming narrows only Upcoming
+    Given these transactions exist:
+      | Title    | Type    | Amount | Sub-category         | Date       | Status    |
+      | Rent     | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
+      | Broadband | Expense | 800    | Essentials › Grocery | 2026-11-08 | Planned   |
+      | Rent top | Expense | 500    | Essentials › Grocery | 2026-11-09 | Completed |
+      | Grocery  | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
+    When I search Upcoming for "rent"
+    Then Upcoming lists "Rent"
+    And Completed lists "Rent top", "Grocery" in that order
+
+  Scenario: Searching Completed narrows only Completed
+    Given these transactions exist:
+      | Title    | Type    | Amount | Sub-category         | Date       | Status    |
+      | Rent     | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned   |
+      | Grocery  | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Completed |
+      | Pharmacy | Expense | 300    | Essentials › Grocery | 2026-11-04 | Completed |
+    When I search Completed for "pharm"
+    Then Completed lists "Pharmacy"
+    And Upcoming lists "Rent"
+
+  Scenario: A search also matches the category and sub-category
+    Given these transactions exist:
+      | Title    | Type    | Amount | Sub-category         | Date       | Status  |
+      | Rent     | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
+      | Cylinder | Expense | 900    | Essentials › Grocery | 2026-11-06 | Planned |
+    When I search Upcoming for "housing"
+    Then Upcoming lists "Rent"
+    When I search Upcoming for "groc"
+    Then Upcoming lists "Cylinder"
+
+  Scenario: A search with no match says so, and clearing it brings the rows back
+    Given these transactions exist:
+      | Title | Type    | Amount | Sub-category         | Date       | Status  |
+      | Rent  | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
+    When I search Upcoming for "zzz"
+    Then I see "No matches."
+    When I clear the Upcoming search
+    Then Upcoming lists "Rent"
+
+  Scenario: Searching does not change the cards
+    Given these transactions exist:
+      | Title   | Type    | Amount | Sub-category         | Date       | Status  |
+      | Rent    | Expense | 24000  | Housing › House Rent | 2026-11-05 | Planned |
+      | Grocery | Expense | 6000   | Essentials › Grocery | 2026-11-03 | Planned |
+    When I search Upcoming for "rent"
+    Then the "Expenses" card shows "₹0" with "Planned ₹30,000"
 
   Scenario: Adding a transaction from the plus button
     When I tap "Add transaction"

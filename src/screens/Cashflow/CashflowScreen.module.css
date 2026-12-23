@@ -1,7 +1,7 @@
-/* Cashflow fills the content area without scrolling: the header and cards keep their
-   height, and the Upcoming and Completed lists share what's left, each scrolling on its own.
-   The bottom padding keeps both lists clear of the floating add button. On a window too short
-   for that (a laptop browser), each list keeps room for a whole row and the screen
+/* Cashflow fills the content area: the month selector and cards take about a fifth of the
+   height, kept at the top, and Upcoming and Completed share the rest equally, each scrolling
+   on its own. The bottom padding keeps both lists clear of the floating add button. On a window
+   too short for that (a laptop browser), each list keeps room for a whole row and the screen
    scrolls instead. */
 .screen {
   overflow-y: auto;
@@ -17,45 +17,33 @@
   flex-shrink: 0;
 }
 
-.subtitle {
-  color: var(--color-text-muted);
-  margin: -8px 0 var(--space-4);
-  font-size: 0.9rem;
+.screen > section {
+  flex-shrink: 1;
+}
+
+.summary {
+  flex: 0 0 20%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  margin-bottom: var(--space-2);
 }
 
 .summaryRow {
   display: flex;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
+  gap: var(--space-2);
 }
 
-.sectionTitle {
-  font-weight: 600;
-  margin: 0 0 var(--space-2);
-}
-
-.section {
-  margin-bottom: var(--space-3);
-}
-
-/* A section with rows takes an equal share of the remaining height; an empty one keeps
-   just its message's height. */
-.sectionWithRows {
-  composes: section;
-  flex: 1 1 0;
-  min-height: 7rem;
-  display: flex;
-  flex-direction: column;
-}
-
-.screen > .sectionWithRows {
-  flex-shrink: 1;
-}
-
-.empty {
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-  padding: var(--space-3) 0;
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .fab {
