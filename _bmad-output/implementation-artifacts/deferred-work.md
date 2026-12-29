@@ -20,8 +20,8 @@
   summary: The content security policy may block part of Google's real sign-in popup (extra origins loaded by apis.google.com or extra frames); unverified, medium if true.
   evidence: Playwright runs against a stand-in, so only a real sign-in on `npm run build && npm run preview` (policy applied) shows any violation in the browser console. Settle it with that check on a Mac and an iPhone; add the origins it names to `vite.config.ts`.
 - source_spec: `_bmad-output/implementation-artifacts/spec-build-f1c-f2-cloud-backup.md`
-  summary: Build F3 — pull and merge: download everything on a new or reset device after sign-in and passphrase, live updates, latest-change-wins, rule groups, summary rebuild, "Updated from another device".
-  evidence: F2 only pushes (a backup). Release F2 and F3 together so a second device can read what the first uploaded. Also needed before the planned per-FY local cache (architecture §6.3): export reads only what is on the phone.
-- source_spec: `_bmad-output/implementation-artifacts/spec-build-f1c-f2-cloud-backup.md`
   summary: Build F4 — harden the cloud rules and test them against the Firebase emulator; add a two-device e2e scenario.
   evidence: The F2 rules were written by hand and checked only through the stand-in cloud; a mistake in them shows up only against the real service.
+- source_spec: `_bmad-output/implementation-artifacts/spec-build-f3-cloud-pull.md`
+  summary: Live listeners instead of the one-minute poll (needs the full Firestore SDK), and a Cashflow-screen sign of backup/pull state.
+  evidence: The lite SDK has no listeners; a change on another device shows up within a minute, or at once on "Sync now", opening or coming back online.

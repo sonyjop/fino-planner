@@ -39,7 +39,7 @@ export class EncryptingDataTransferRepository implements DataTransferRepository 
       Promise.all(snapshot.ruleGroups.map((g) => this.ruleEncoder.groupToStored(g))),
       Promise.all(snapshot.ruleVersions.map((v) => this.ruleEncoder.versionToStored(v))),
     ]);
-    await db.transaction('rw', [db.transactions, db.ruleGroups, db.ruleVersions, db.metadataGroups, db.fySummaries, db.syncOutbox], async () => {
+    await db.transaction('rw', [db.transactions, db.ruleGroups, db.ruleVersions, db.metadataGroups, db.fySummaries, db.syncOutbox, db.syncMeta], async () => {
       const before = {
         transaction: new Set((await db.transactions.toCollection().primaryKeys()) as string[]),
         rule: new Set((await db.ruleGroups.toCollection().primaryKeys()) as string[]),

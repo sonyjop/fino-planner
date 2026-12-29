@@ -50,7 +50,7 @@ export class DexieRuleRepository {
   async commit(change: StoredRuleChangeSet): Promise<void> {
     const groupId = change.group?.id ?? change.deleteGroupId;
     if (!groupId) throw new Error('A rule change set names no group');
-    await db.transaction('rw', db.ruleGroups, db.ruleVersions, db.transactions, db.syncOutbox, async () => {
+    await db.transaction('rw', db.ruleGroups, db.ruleVersions, db.transactions, db.syncOutbox, db.syncMeta, async () => {
       const current = await db.ruleGroups.get(groupId);
       const expected = change.expectedRevision;
       if (expected === undefined ? current !== undefined : current?.revision !== expected) {

@@ -548,9 +548,9 @@ Decided with Sony: **end-to-end encrypted**, **Firebase first** (before the rele
 
 **Sync**
 - Push (F2, built 2026-12-23): `SyncService` drains the outbox while signed in, unlocked and online, sending each record's current state encrypted whole; it retries with backoff and Settings shows its state (backed up / N changes waiting / offline / refused access / sign in again). The cloud rules (`firestore.rules`) allow read, create and update of one's own three collections with only the fields above, never delete, and never an older `changedAt` over a newer one.
-- Pull: a new device downloads everything after sign-in and passphrase entry; afterwards a live listener brings in changes from other devices.
-- Conflicts: per document, the change made latest wins, compared by `changedAt` (the device's clock when the change was made; phones keep time automatically); a tie goes to the later `syncedAt`. For a rule, the whole group with its versions is one document. When an incoming change replaces something edited on this device, the app says "Updated from another device". Detail for F3: a losing rule version that a recorded month points at is kept as `replaced` history, so the month's link still resolves.
-- After a pull, the FY summaries are rebuilt (domain events).
+- Pull (F3, built 2026-12-29): after each push pass `SyncService` asks each collection for documents stored after the last `syncedAt` it saw (one cursor per collection, in `syncState`), decrypts them and merges them below the domain repositories (`EncryptingCloudMergeRepository`, one Dexie transaction, nothing re-queued). A device that holds nothing yet (new phone, cleared site data) downloads first and shows "Loading your data…" before anything else, so the starter Master Data is not created over the account's; offline, it waits with "Try again" instead of starting empty. A device that already holds data goes straight in and catches up in the background. Triggers: unlock, `online`, the app coming to the front, "Sync now", and a look every 60 seconds while it is open. **Deviation from the earlier plan:** the Firestore *lite* SDK has no live listeners, so "live" is that one-minute poll; moving to the full SDK's listeners would add weight to every load and is left until it is wanted.
+- Conflicts: per record, the change made latest wins, compared by `changedAt` (the device's clock when the change was made; phones keep time automatically). `syncMeta` keeps each record's last change time on this device (written with every local change and every applied cloud change; a deletion keeps its entry), and an incoming change applies only if it is later; a tie keeps this device's copy, which is also how a device ignores its own uploads coming back. Applying a change drops any upload still waiting for that record. A deletion is a change like any other. For a rule, the whole group with its versions is one record, replaced as a whole (a recorded month points at its rule by group and month, not at a version, so no version needs to survive). When changes arrive, the stores reload and the app says "Updated from another device".
+- After a pull the stored FY summaries are cleared and rebuilt on demand (they are derived, never synced).
 
 **Sign-in and the key profile (F1b, done 2026-11-21)**: see §8.5. Cloud rules for F1b are in `firestore.rules` (read and create of one's own profile only; published by hand in the Firebase console); F4 hardens them and adds the data collections.
 
@@ -561,7 +561,7 @@ Decided with Sony: **end-to-end encrypted**, **Firebase first** (before the rele
 **Builds**
 1. **F1 — Sign-in and groundwork**: the security items above, outbox entries and deletion markers in every repository write, the two Firebase projects, Google sign-in, the key profile and second-device set-up.
 2. **F2 — Push**: `SyncService`, retry and backoff, online/offline handling, sync-status indicator.
-3. **F3 — Pull and merge**: first download, live updates, latest-change-wins, rule groups, summary rebuild.
+3. ✅ **F3 — Pull and merge** (2026-12-29): first download, one-minute catch-up, latest-change-wins, rule groups, summary rebuild.
 4. **F4 — Hardening**: Firestore security rules, tests against the Firebase emulator, a two-device e2e scenario.
 5. **Then**: the release pipeline, the migration framework, encrypted backup/export, v1.0.0, and prod.
 

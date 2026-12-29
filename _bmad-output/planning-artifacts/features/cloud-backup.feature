@@ -7,7 +7,7 @@ Feature: Backing up to my account
   app is unlocked, signed in and online. What is uploaded is the whole record encrypted with
   the passphrase's key, so the cloud holds identifiers and times but no titles, amounts,
   categories or dates. Saving never waits for the network. Settings shows how the backup is
-  doing and has "Sync now". This is a backup: nothing is downloaded or merged yet.
+  doing and has "Sync now". Downloading and merging is in cloud-pull.feature.
   The scenarios run against a stand-in for the cloud, which a test can't reach.
   (architecture.md §5, §10)
 

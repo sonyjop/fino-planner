@@ -9,6 +9,7 @@ import { DexieMetadataRepository } from './dexie/DexieMetadataRepository';
 import { DexieRuleRepository } from './dexie/DexieRuleRepository';
 import { DexieTransactionRepository } from './dexie/DexieTransactionRepository';
 import { EncryptingFiscalYearSummaryRepository } from './dexie/encrypting/EncryptingFiscalYearSummaryRepository';
+import { EncryptingCloudMergeRepository } from './dexie/encrypting/EncryptingCloudMergeRepository';
 import { EncryptingDataTransferRepository } from './dexie/encrypting/EncryptingDataTransferRepository';
 import { EncryptingRuleRepository } from './dexie/encrypting/EncryptingRuleRepository';
 import { EncryptingTransactionRepository } from './dexie/encrypting/EncryptingTransactionRepository';
@@ -42,6 +43,9 @@ export const dataTransferRepository: DataTransferRepository = new EncryptingData
   encryptingTransactionRepository,
   encryptingRuleRepository,
 );
+
+// Changes pulled from the cloud (F3): merged below the domain repositories, never re-queued.
+export const cloudMergeRepository = new EncryptingCloudMergeRepository(encryptingTransactionRepository, encryptingRuleRepository);
 
 export const fiscalYearSummaryRepository: FiscalYearSummaryRepository = new EncryptingFiscalYearSummaryRepository(
   new DexieFiscalYearSummaryRepository(),

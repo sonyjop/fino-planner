@@ -29,6 +29,22 @@ export interface SyncStateRecord {
   id: 'default';
   queuedExisting: boolean;
   lastSyncedAt?: string;
+  /** Per cloud collection: the newest `syncedAt` already pulled (F3). */
+  pulledUntil?: Partial<Record<'transactions' | 'rules' | 'metadata', string>>;
+  /** Whether this device has downloaded the account's data at least once. */
+  firstPullDone?: boolean;
+}
+
+/**
+ * When each record last changed, on the clock of the device that changed it — what an incoming
+ * cloud change is compared with (latest change wins). Written with every local change and every
+ * applied cloud change; a deletion keeps its entry so an older upload can't bring the record back.
+ */
+export interface SyncMetaRecord {
+  entityType: OutboxEntityType;
+  entityId: string;
+  changedAt: string;
+  deleted: boolean;
 }
 
 export interface MonthCacheMetaRecord {
@@ -49,6 +65,7 @@ class FinoPlannerDB extends Dexie {
   metadataGroups!: Table<MetadataGroup, string>;
   syncOutbox!: Table<SyncOutboxEntry, number>;
   syncState!: Table<SyncStateRecord, string>;
+  syncMeta!: Table<SyncMetaRecord, [string, string]>;
   monthCacheMeta!: Table<MonthCacheMetaRecord, string>;
   authConfig!: Table<AuthConfigRecord, string>;
   fySummaries!: Table<StoredFiscalYearSummaryRecord, number>;
@@ -91,6 +108,10 @@ class FinoPlannerDB extends Dexie {
     this.version(6).stores({
       syncOutbox: '++localSeq, [entityType+entityId], createdAt',
       syncState: 'id',
+    });
+    // The time of each record's latest change, for merging what another device uploaded (F3).
+    this.version(7).stores({
+      syncMeta: '[entityType+entityId]',
     });
   }
 }

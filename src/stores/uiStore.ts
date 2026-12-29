@@ -18,6 +18,9 @@ interface UiState {
   activeSheet: ActiveSheet | null;
   /** Which Cashflow list is open; it survives month changes and visits to other screens. */
   cashflowList: CashflowList;
+  /** A passing message over the screen, e.g. “Updated from another device”. */
+  notice: string | null;
+  setNotice: (text: string | null) => void;
   setCashflowList: (list: CashflowList) => void;
   setActiveTab: (tab: AppTab) => void;
   openSheet: (sheet: ActiveSheet) => void;
@@ -28,6 +31,8 @@ export const useUiStore = create<UiState>((set) => ({
   activeTab: 'cashflow',
   activeSheet: null,
   cashflowList: 'upcoming',
+  notice: null,
+  setNotice: (text) => set({ notice: text }),
   setCashflowList: (list) => set({ cashflowList: list }),
   setActiveTab: (tab) => set({ activeTab: tab }),
   openSheet: (sheet) => set({ activeSheet: sheet }),

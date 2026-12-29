@@ -29,14 +29,14 @@ export class DexieTransactionRepository {
   }
 
   async save(record: StoredTransactionRecord): Promise<void> {
-    await db.transaction('rw', db.transactions, db.syncOutbox, async () => {
+    await db.transaction('rw', db.transactions, db.syncOutbox, db.syncMeta, async () => {
       await db.transactions.put(record);
       await queueChange('transaction', record.id, 'upsert');
     });
   }
 
   async delete(id: string): Promise<void> {
-    await db.transaction('rw', db.transactions, db.syncOutbox, async () => {
+    await db.transaction('rw', db.transactions, db.syncOutbox, db.syncMeta, async () => {
       await db.transactions.delete(id);
       await queueChange('transaction', id, 'delete');
     });

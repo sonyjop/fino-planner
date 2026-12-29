@@ -14,6 +14,9 @@ const cloud = {
   fail: undefined as CloudError | undefined,
   docs: new Map<string, CloudDocument>(),
   puts: 0,
+  seq: 0,
+  syncedAt: new Map<string, string>(),
+  listed: [] as (string | undefined)[],
 };
 
 const store: CloudStore = {
@@ -28,7 +31,17 @@ const store: CloudStore = {
     if (theirs && theirs.changedAt > doc.changedAt) return 'skipped';
     if (!theirs && doc.deleted) return 'skipped';
     cloud.docs.set(key, doc);
+    cloud.syncedAt.set(key, String(++cloud.seq).padStart(6, '0'));
     return 'written';
+  },
+  async listChanges(uid: string, collection: CloudCollection, after?: string) {
+    if (cloud.fail) throw cloud.fail;
+    cloud.listed.push(after);
+    return [...cloud.docs.entries()]
+      .filter(([key]) => key.startsWith(`${uid}/${collection}/`))
+      .map(([key, doc]) => ({ ...doc, syncedAt: cloud.syncedAt.get(key)! }))
+      .filter((doc) => !after || doc.syncedAt > after)
+      .sort((a, b) => a.syncedAt.localeCompare(b.syncedAt));
   },
 };
 
@@ -42,6 +55,9 @@ beforeEach(() => {
   cloud.fail = undefined;
   cloud.docs.clear();
   cloud.puts = 0;
+  cloud.seq = 0;
+  cloud.syncedAt.clear();
+  cloud.listed = [];
   vi.restoreAllMocks();
 });
 
@@ -230,5 +246,126 @@ describe('SyncService', () => {
     await SyncService.syncNow();
     expect(SyncService.getStatus().state).toBe('wrongAccount');
     expect(docsIn('transactions')).toEqual([]);
+  });
+});
+
+// What another device uploaded: the same documents SyncService writes, put straight into the cloud.
+async function uploadedElsewhere(collection: CloudCollection, id: string, record: unknown, changedAt: string): Promise<void> {
+  const { cipherPayload, iv } = await cryptoService.encrypt(record);
+  await store.putDocument('u1', collection, { id, changedAt, deleted: false, schemaVersion: 1, cipherPayload, iv });
+}
+const deletedElsewhere = (collection: CloudCollection, id: string, changedAt: string) =>
+  store.putDocument('u1', collection, { id, changedAt, deleted: true, schemaVersion: 1 });
+
+describe('pulling', () => {
+  it('brings in what another device uploaded, without queueing it for upload', async () => {
+    const heard = vi.fn();
+    const stop = SyncService.onRemoteChange(heard);
+    await uploadedElsewhere('transactions', 't9', transaction('t9', 'From the tablet'), '2026-11-05T10:00:00.000Z');
+    await SyncService.syncNow();
+    stop();
+
+    expect((await transactionRepository.getById('t9'))?.title).toBe('From the tablet');
+    expect(await waiting()).toBe(0);
+    expect(heard).toHaveBeenCalledWith(1);
+    expect(cloud.puts).toBe(1); // only the test's own upload
+  });
+
+  it('does not take its own upload back as news', async () => {
+    const heard = vi.fn();
+    const stop = SyncService.onRemoteChange(heard);
+    await transactionRepository.save(transaction('t1'));
+    await SyncService.syncNow();
+    await SyncService.syncNow();
+    stop();
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('asks only for what is newer than the last pull', async () => {
+    await uploadedElsewhere('transactions', 't9', transaction('t9'), '2026-11-05T10:00:00.000Z');
+    await SyncService.syncNow();
+    cloud.listed = [];
+    await SyncService.syncNow();
+    expect(cloud.listed).toEqual([undefined, undefined, '000001']); // Master Data, rules, transactions
+  });
+
+  it('keeps this device’s change when it is the later one', async () => {
+    await transactionRepository.save({ ...transaction('t1', 'Mine'), updatedAt: '2026-11-06T00:00:00.000Z' });
+    await uploadedElsewhere('transactions', 't1', transaction('t1', 'Theirs'), '2000-01-01T00:00:00.000Z');
+    await SyncService.syncNow();
+    expect((await transactionRepository.getById('t1'))?.title).toBe('Mine');
+  });
+
+  it('takes the other device’s change when it is the later one, and drops the upload it replaces', async () => {
+    await transactionRepository.save(transaction('t1', 'Mine'));
+    await uploadedElsewhere('transactions', 't1', transaction('t1', 'Theirs'), '2999-01-01T00:00:00.000Z');
+    expect(await waiting()).toBe(1); // this device's change is still waiting to upload
+    // Pull before the waiting upload runs: the cloud's change is the later one.
+    await (SyncService as unknown as { pull: (c: CloudStore, u: string) => Promise<number> }).pull(store, 'u1');
+    expect((await transactionRepository.getById('t1'))?.title).toBe('Theirs');
+    expect(await waiting()).toBe(0);
+  });
+
+  it('removes a record another device deleted, but not when this device changed it since', async () => {
+    await transactionRepository.save({ ...transaction('t1'), updatedAt: '2026-11-01T00:00:00.000Z' });
+    await SyncService.syncNow();
+    await deletedElsewhere('transactions', 't1', '2999-01-01T00:00:00.000Z');
+    await SyncService.syncNow();
+    expect(await transactionRepository.getById('t1')).toBeUndefined();
+
+    await transactionRepository.save(transaction('t2', 'Kept'));
+    await SyncService.syncNow();
+    await deletedElsewhere('transactions', 't2', '2000-01-01T00:00:00.000Z');
+    await SyncService.syncNow();
+    expect((await transactionRepository.getById('t2'))?.title).toBe('Kept');
+  });
+
+  it('brings in a rule with all its versions, and Master Data', async () => {
+    const change = planCreate(
+      { name: 'Rent', type: 'expense', subCategoryId: 'sub-rent', amount: 24000, repeats: 'monthly', dayOfMonth: 5, startDate: '2026-09-01' },
+      { now: '2026-11-07T10:00:00.000Z', today: '2026-11-07', newId: () => crypto.randomUUID() },
+    );
+    const group = change.group!;
+    await uploadedElsewhere('rules', group.id, { group, versions: change.versions }, '2026-11-07T10:00:00.000Z');
+    await uploadedElsewhere('metadata', 'm1', { id: 'm1', key: 'category', name: 'Pets', items: [], updatedAt: '2026-11-07T10:00:00.000Z' }, '2026-11-07T10:00:00.000Z');
+    await SyncService.syncNow();
+    expect((await ruleRepository.getGroup(group.id))?.name).toBe('Rent');
+    expect((await ruleRepository.getVersions(group.id)).length).toBe(change.versions!.length);
+    expect((await metadataRepository.getById('m1'))?.name).toBe('Pets');
+  });
+
+  it('reports a cloud that cannot be reached, and keeps what it has', async () => {
+    cloud.fail = new CloudError('offline');
+    await SyncService.syncNow();
+    expect(SyncService.getStatus().state).toBe('offline');
+  });
+});
+
+describe('opening a device with nothing on it', () => {
+  it('downloads the account’s data before anything is created', async () => {
+    await uploadedElsewhere('metadata', 'm1', { id: 'm1', key: 'category', name: 'Pets', items: [], updatedAt: '2026-11-07T10:00:00.000Z' }, '2026-11-07T10:00:00.000Z');
+    expect(await SyncService.prepare()).toBe('ready');
+    expect((await metadataRepository.getAll()).map((g) => g.name)).toEqual(['Pets']);
+    expect(await waiting()).toBe(0);
+    expect((await db.syncState.get('default'))?.queuedExisting).toBe(true);
+  });
+
+  it('waits for the connection rather than seeding over the account’s data', async () => {
+    cloud.fail = new CloudError('offline');
+    expect(await SyncService.prepare()).toBe('offline');
+    cloud.fail = new CloudError('failed');
+    expect(await SyncService.prepare()).toBe('failed');
+    expect(await metadataRepository.getAll()).toEqual([]);
+  });
+
+  it('carries on when the cloud refuses access, as a first device', async () => {
+    cloud.fail = new CloudError('denied');
+    expect(await SyncService.prepare()).toBe('ready');
+  });
+
+  it('goes straight in on a device that already holds data', async () => {
+    await transactionRepository.save(transaction('t1'));
+    expect(await SyncService.prepare()).toBe('ready');
+    expect(cloud.listed).toEqual([]);
   });
 });

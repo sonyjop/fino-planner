@@ -6,10 +6,7 @@ import { ImportError, describeSnapshot } from '../../domain/dataExport';
 import type { DataSnapshot } from '../../models/DataExport';
 import { DataTransferService } from '../../services/DataTransferService';
 import { SyncService, type SyncStatus } from '../../services/SyncService';
-import { useAnnualSummaryStore } from '../../stores/annualSummaryStore';
-import { useMetadataStore } from '../../stores/metadataStore';
-import { useRuleStore } from '../../stores/ruleStore';
-import { useTransactionStore } from '../../stores/transactionStore';
+import { refreshAllStores } from '../../stores/refreshAll';
 import styles from './SettingsScreen.module.css';
 import { useSyncStatus } from './useSyncStatus';
 
@@ -128,13 +125,7 @@ export default function SettingsScreen() {
     try {
       await DataTransferService.replaceWith(pending.snapshot);
       // Everything on screen was read before the replace: read it again.
-      const { year, month } = useTransactionStore.getState();
-      await Promise.all([
-        useMetadataStore.getState().load(),
-        useRuleStore.getState().load(),
-        useTransactionStore.getState().loadMonth(year, month),
-        useAnnualSummaryStore.getState().load(useAnnualSummaryStore.getState().fyStartYear),
-      ]);
+      await refreshAllStores();
       setMessage({ kind: 'ok', text: `Restored ${describeSnapshot(pending.snapshot)}.` });
       setPending(null);
       setConfirming(false);

@@ -22,14 +22,14 @@ export class DexieMetadataRepository implements MetadataRepository {
   }
 
   async save(group: MetadataGroup): Promise<void> {
-    await db.transaction('rw', db.metadataGroups, db.syncOutbox, async () => {
+    await db.transaction('rw', db.metadataGroups, db.syncOutbox, db.syncMeta, async () => {
       await db.metadataGroups.put(group);
       await queueChange('metadata', group.id, 'upsert');
     });
   }
 
   async delete(id: string): Promise<void> {
-    await db.transaction('rw', db.metadataGroups, db.syncOutbox, async () => {
+    await db.transaction('rw', db.metadataGroups, db.syncOutbox, db.syncMeta, async () => {
       await db.metadataGroups.delete(id);
       await queueChange('metadata', id, 'delete');
     });
@@ -38,7 +38,7 @@ export class DexieMetadataRepository implements MetadataRepository {
   // One read-write transaction: IndexedDB runs overlapping ones on this store one after
   // another (across tabs too), so a second caller sees the first caller's groups.
   async seedIfEmpty(groups: MetadataGroup[]): Promise<void> {
-    await db.transaction('rw', db.metadataGroups, db.syncOutbox, async () => {
+    await db.transaction('rw', db.metadataGroups, db.syncOutbox, db.syncMeta, async () => {
       if ((await db.metadataGroups.count()) > 0) return;
       await db.metadataGroups.bulkAdd(groups);
       for (const group of groups) await queueChange('metadata', group.id, 'upsert');

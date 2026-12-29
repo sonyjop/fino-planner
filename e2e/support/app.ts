@@ -68,6 +68,11 @@ export class App {
 
   constructor(readonly page: Page) {}
 
+  /** The browser's fixed "now" in ms, or null before `setToday`. */
+  get clockNow(): number | null {
+    return this.now;
+  }
+
   // --- Launch and lock -------------------------------------------------------
 
   get loaded(): boolean {

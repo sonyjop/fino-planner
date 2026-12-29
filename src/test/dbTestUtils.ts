@@ -24,6 +24,7 @@ export function setUpTestDatabase(): void {
       db.metadataGroups.clear(),
       db.syncOutbox.clear(),
       db.syncState.clear(),
+      db.syncMeta.clear(),
       db.monthCacheMeta.clear(),
       db.authConfig.clear(),
       db.fySummaries.clear(),

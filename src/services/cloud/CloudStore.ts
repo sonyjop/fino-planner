@@ -14,6 +14,11 @@ export interface CloudDocument {
   schemaVersion: number;
   cipherPayload?: string;
   iv?: string;
+  /**
+   * When the cloud stored the change, by the cloud's own clock — set on download only. It orders
+   * downloads: a device asks for what was stored after the last `syncedAt` it saw.
+   */
+  syncedAt?: string;
 }
 
 export const CLOUD_SCHEMA_VERSION = 1;
@@ -34,4 +39,9 @@ export interface CloudStore {
    * (latest change wins). Throws CloudError.
    */
   putDocument(uid: string, collection: CloudCollection, doc: CloudDocument): Promise<'written' | 'skipped'>;
+  /**
+   * Every document stored after `after` (all of them when omitted), oldest first, each with its
+   * `syncedAt`. Throws CloudError.
+   */
+  listChanges(uid: string, collection: CloudCollection, after?: string): Promise<CloudDocument[]>;
 }
